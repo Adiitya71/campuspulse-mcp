@@ -1,4 +1,25 @@
-# CampusPulse: a weather-aware campus event manager, built as an MCP App
+# CampusPulse
+
+**A weather-aware campus event manager, built as an MCP App.**
+
+![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522-339933?logo=nodedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-server%20%2B%20apps-6E56CF)
+![Tests](https://img.shields.io/badge/tests-119%20passing-success)
+![Lighthouse](https://img.shields.io/badge/Lighthouse-100-brightgreen?logo=lighthouse&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+
+<p>
+  <a href="#features">Features</a> ·
+  <a href="#the-interface">Screenshots</a> ·
+  <a href="#tech-stack">Tech stack</a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#demo-users-after-npm-run-seed">Demo users</a> ·
+  <a href="#repository-layout">Layout</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
+</p>
+
+## Features
 
 Students miss campus events because information is scattered across notice boards and chat groups.
 Organizers double-book venues and schedule outdoor events on rainy days. Registration is manual and
@@ -68,6 +89,19 @@ by `npm run screenshots` from the real running stack (mock LLM, seeded data).
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Plan: [docs/PLAN.md](docs/PLAN.md). How each mark
 in the rubric is evidenced: [docs/RUBRIC_MAP.md](docs/RUBRIC_MAP.md).
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| MCP server | TypeScript, `@modelcontextprotocol/server`, stdio + Streamable HTTP (Express 5), Zod schemas |
+| Data | SQLite via `better-sqlite3` |
+| Weather | [Open-Meteo](https://open-meteo.com) forecast API (no key needed) |
+| UI views | MCP Apps (`@modelcontextprotocol/ext-apps`), Vite, vanilla TypeScript, OKLCH design tokens |
+| Host | Express, Gemini (`@google/genai`) or a built-in mock LLM, sandboxed iframe proxy |
+| Security | API keys + role-based access, Helmet/CSP, CORS & Host validation, rate limiting, audit log |
+| Testing | Vitest, jsdom, Playwright (Chromium + WebKit), axe, Lighthouse |
+| Ops | Docker, GitHub Actions CI |
 
 ## Quickstart
 
@@ -156,3 +190,28 @@ docs/     Plan, architecture, security, testing, viva, presentation, team, rubri
 | `better-sqlite3` fails to load after a Node upgrade | Run `npm rebuild better-sqlite3`. |
 | Page unstyled, stuck on "Connecting…", or Safari opens `https://localhost…` | Open **http://127.0.0.1:5173**. Safari can keep an HSTS entry for `localhost` (often left by another local https dev server), which forces https there; it never applies to IP addresses. If it persists, stop any old host process (`npm run dev:all` checks the ports) and reload. The page shows a red banner explaining this if its files fail to load. See DECISIONS.md D21. |
 | Port 5173, 5174 or 3001 already in use | Set `HOST_PORT`, `SANDBOX_PORT` or `HTTP_PORT` in `.env`. |
+
+## Documentation
+
+| Doc | What's inside |
+|---|---|
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data flow, protocol details |
+| [SECURITY.md](docs/SECURITY.md) | Threat model, auth, RBAC, hardening |
+| [TESTING.md](docs/TESTING.md) | Test plan, cases and bug log |
+| [DEPLOY.md](docs/DEPLOY.md) | Docker and hosting |
+| [CONNECT_HOSTS.md](docs/CONNECT_HOSTS.md) | Using the server from Claude Desktop / VS Code |
+| [DECISIONS.md](docs/DECISIONS.md) | Design decisions and trade-offs |
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening a PR, run:
+
+```bash
+npm run lint && npm run build && npm test && npm run smoke
+```
+
+See [docs/TEAM.md](docs/TEAM.md) for branch and commit conventions.
+
+## License
+
+[MIT](LICENSE)
