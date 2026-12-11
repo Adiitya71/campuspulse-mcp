@@ -7,25 +7,31 @@ export const Id = z.int().min(1).max(2_147_483_647);
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
+/** True if YYYY-MM-DD is a real calendar date (JS Date.parse silently rolls 2026-02-30 over to March). */
+export function isCalendarDate(ymd: string): boolean {
+  const d = new Date(ymd + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ymd;
+}
+
 /** ISO 8601 date-time with an explicit offset, e.g. 2026-12-20T15:00:00+05:30. */
 export const IsoDateTime = z
   .string()
   .max(40)
   .regex(ISO_DATETIME, 'must be an ISO 8601 date-time with offset, e.g. 2026-12-20T15:00:00+05:30')
-  .refine((s) => !Number.isNaN(Date.parse(s)), 'is not a real date-time');
+  .refine((s) => isCalendarDate(s.slice(0, 10)) && !Number.isNaN(Date.parse(s)), 'is not a real date-time');
 
 /** ISO 8601 calendar date, e.g. 2026-12-20. */
 export const IsoDate = z
   .string()
   .regex(ISO_DATE, 'must be an ISO date like 2026-12-20')
-  .refine((s) => !Number.isNaN(Date.parse(s + 'T00:00:00Z')) && new Date(s + 'T00:00:00Z').toISOString().startsWith(s), 'is not a real date');
+  .refine(isCalendarDate, 'is not a real date');
 
 /** Either a date or a date-time (used for search ranges). */
 export const IsoDateOrDateTime = z
   .string()
   .max(40)
   .refine((s) => ISO_DATE.test(s) || ISO_DATETIME.test(s), 'must be an ISO date (2026-12-20) or date-time with offset')
-  .refine((s) => !Number.isNaN(Date.parse(ISO_DATE.test(s) ? s + 'T00:00:00Z' : s)), 'is not a real date');
+  .refine((s) => isCalendarDate(s.slice(0, 10)) && !Number.isNaN(Date.parse(ISO_DATE.test(s) ? s + 'T00:00:00Z' : s)), 'is not a real date');
 
 export const Category = z.enum(CATEGORIES);
 
