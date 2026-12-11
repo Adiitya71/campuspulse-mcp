@@ -1,0 +1,5 @@
+node_modules
+ui/dist
+host/public/app.js
+data
+package-lock.json

@@ -1,0 +1,22 @@
+# Each path is owned by one team member (placeholders; replace with GitHub handles).
+*                         @member4
+/server/src/tools/        @member1
+/server/src/resources/    @member1
+/server/src/prompts/      @member1
+/server/src/db/           @member1
+/server/src/services/     @member1
+/scripts/seed.ts          @member1
+/ui/                      @member2
+/host/src/bridge/         @member2
+/host/public/sandbox.html @member2
+/server/src/auth/         @member3
+/server/src/lib/          @member3
+/server/src/index.http.ts @member3
+/Dockerfile               @member3
+/docs/SECURITY.md         @member3
+/docs/DEPLOY.md           @member3
+/tests/security/          @member3
+/host/                    @member4
+/tests/                   @member4
+/.github/                 @member4
+/docs/TESTING.md          @member4

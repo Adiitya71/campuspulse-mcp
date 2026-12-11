@@ -1,0 +1,15 @@
+node_modules/
+dist/
+ui/dist/
+host/public/app.js
+host/public/app.js.map
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.keys.local.json
+data/*.db
+data/*.db-*
+.DS_Store
+playwright-report/
