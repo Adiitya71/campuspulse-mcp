@@ -175,6 +175,7 @@ export async function startHost(
         role: s.role,
         user: { name: user.name, id: user.id },
         tools: tools.length,
+        toolList: tools.map((t) => ({ name: t.name, title: t.title, description: t.description })),
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
