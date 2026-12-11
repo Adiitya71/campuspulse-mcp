@@ -1,0 +1,14 @@
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 8px; }
+.card { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); }
+.card h2 { font-size: 15px; margin: 0; overflow-wrap: anywhere; }
+.card .meta { font-size: 12px; color: var(--fg-2); }
+.card .desc { font-size: 13px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card .actions { margin-top: auto; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.seats-good { border-color: var(--good); }
+.seats-warn { border-color: var(--warning); }
+.seats-full { border-color: var(--critical); color: var(--err-text); font-weight: 600; }
+.cat { text-transform: capitalize; }
+.card-msg { font-size: 12px; min-height: 16px; }
+.card-msg.ok { color: var(--ok-text); }
+.card-msg.error { color: var(--err-text); }
+.pager { margin-top: 12px; justify-content: center; }

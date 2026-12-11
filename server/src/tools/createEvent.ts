@@ -25,7 +25,7 @@ const Input = z
   })
   .strict();
 
-const Output = z.object({ event: EventOut });
+const Output = z.object({ event: EventOut, timezone: z.string() });
 
 /**
  * create_event: validates and creates an event organized by the caller.
@@ -111,6 +111,8 @@ export function registerCreateEvent(server: McpServer, deps: AppDeps, principal:
             .map((s) => formatLocal(s.starts_at, tz))
             .join('; ') || 'none at this venue'}${alternative_venues.length ? `; free venues at that time: ${alternative_venues.map((v) => v.name).join(', ')}` : ''}.`,
           {
+            timezone: tz,
+            requested: { title, venue: { id: venue.id, name: venue.name }, starts_at, ends_at },
             conflicts: result.clashes.map((c) => ({ id: c.id, title: c.title, starts_at: c.starts_at, ends_at: c.ends_at })),
             alternative_slots: alt.slots.map((s) => ({ starts_at: s.starts_at, ends_at: s.ends_at, local_time: formatLocal(s.starts_at, tz), score: s.score })),
             alternative_venues,
@@ -120,7 +122,7 @@ export function registerCreateEvent(server: McpServer, deps: AppDeps, principal:
 
       const created = deps.repos.getEvent(result.id)!;
       const event = presentEvent(created, deps);
-      return { text: `Created event. ${UNTRUSTED_NOTE}\n${eventLine(event)}`, structured: { event } };
+      return { text: `Created event. ${UNTRUSTED_NOTE}\n${eventLine(event)}`, structured: { event, timezone: tz } };
     },
   });
 }

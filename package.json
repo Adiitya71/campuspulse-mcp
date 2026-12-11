@@ -4,7 +4,7 @@
   "description": "CampusPulse: a weather-aware campus event manager built as an MCP app (server + UI resources + LLM host).",
   "scripts": {
     "dev": "tsx watch server/src/index.http.ts",
-    "build": "npm run typecheck",
+    "build": "npm run build:ui && npm run typecheck",
     "build:ui": "tsx scripts/build-ui.ts",
     "build:host": "vite build --config host/vite.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",

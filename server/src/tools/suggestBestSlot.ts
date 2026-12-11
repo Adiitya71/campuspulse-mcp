@@ -33,6 +33,7 @@ export const SlotOut = z.object({
 
 const Output = z.object({
   venue: z.object({ id: z.number(), name: z.string(), outdoor: z.boolean(), capacity: z.number() }),
+  timezone: z.string(),
   duration_minutes: z.number(),
   date_from: z.string(),
   date_to: z.string(),
@@ -101,6 +102,7 @@ export function registerSuggestBestSlot(server: McpServer, deps: AppDeps, princi
         text: [head, ...lines].join('\n'),
         structured: {
           venue: { id: venue.id, name: venue.name, outdoor: venue.indoor === 0, capacity: venue.capacity },
+          timezone: tz,
           duration_minutes: args.duration_minutes,
           date_from: args.date_from,
           date_to: args.date_to,
