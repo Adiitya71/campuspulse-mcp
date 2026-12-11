@@ -2,7 +2,8 @@
  * Real-browser end-to-end check of the host (headless Chromium via Playwright):
  * chat -> tool call -> ui:// view rendered in the double-iframe sandbox -> Register clicked
  * INSIDE the sandboxed view (callServerTool) -> role switch -> theme propagation.
- * Saves screenshots to docs/screenshots/. Usage: npm run test:e2e
+ * Runs over the stdio transport (the UI test, npm run test:ui, covers HTTP, both engines and the layout).
+ * Usage: npm run test:e2e
  * Needs the browser once: PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell
  */
 import { chromium, type Frame, type Page } from '@playwright/test';
@@ -19,6 +20,11 @@ const host = await startHost(
   { quiet: true },
 );
 const browser = await chromium.launch();
+/** Types a message into the composer and sends it. */
+const say = async (p: Page, text: string) => {
+  await p.fill('#input', text);
+  await p.press('#input', 'Enter');
+};
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const consoleErrors: string[] = [];
 page.on('console', (m) => {
@@ -53,12 +59,12 @@ try {
   await page.goto(host.hostUrl);
   await step('host page loads with role switcher and inspector', async () => {
     await page.waitForSelector('#role option', { state: 'attached' });
-    await page.waitForSelector('text=signed in as student');
-    return (await page.textContent('#meta')) ?? '';
+    await page.waitForSelector('#meta[data-state="ok"]');
+    return ((await page.textContent('#meta')) ?? '').replace(/\s+/g, ' ').trim();
   });
 
   await step('student asks "Find tech events": events board renders inside the sandbox', async () => {
-    await page.click('#suggestions button:has-text("Find tech events")');
+    await say(page, 'show tech events this week');
     const f = await viewFrame(page, 'article.card');
     const cards = await f.$$('article.card');
     const proxyOrigin = new URL(f.parentFrame()!.url()).origin;
@@ -67,24 +73,26 @@ try {
     if (viewOrigin !== 'null') throw new Error(`view origin should be opaque, got ${viewOrigin}`);
     return `${cards.length} cards; proxy ${proxyOrigin}; view origin ${viewOrigin}`;
   });
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: 'docs/screenshots/01-events-board.png' });
 
   await step('clicking Register inside the view calls the server (callServerTool)', async () => {
     const f = await viewFrame(page, 'article.card');
     await f.locator('article.card button:has-text("Register")').first().click();
-    await f.waitForSelector('text=Registered ✓', { timeout: 10_000 });
+    await f.waitForSelector('button:has-text("Registered ✓")', { timeout: 10_000 });
     return 'button shows Registered ✓';
   });
 
   await step('inspector shows the JSON-RPC and bridge traffic', async () => {
+    if (!(await page.isVisible('#inspector'))) await page.click('.rail-item[data-nav="inspector"]');
     await page.waitForSelector('#log li:has-text("tools/call")');
     const n = await page.$$eval('#log li', (l) => l.length);
+    await page.click('#tab-bridge'); // view <-> host traffic has its own tab
+    await page.waitForSelector('#log li[data-transport="postMessage"]', { timeout: 5000 }).catch(() => {
+      throw new Error('no bridge messages');
+    });
     const bridge = await page.$$eval('#log li[data-transport="postMessage"]', (l) => l.length);
-    if (!bridge) throw new Error('no bridge messages');
+    await page.click('#tab-requests');
     return `${n} entries, ${bridge} bridge`;
   });
-  await page.screenshot({ path: 'docs/screenshots/02-registered-and-inspector.png' });
 
   await step('theme toggle propagates into the view (host context)', async () => {
     await page.click('#theme');
@@ -93,7 +101,7 @@ try {
   });
 
   await step('student asking for analytics: tool not available to the role', async () => {
-    await page.click('#suggestions button:has-text("Show registration analytics")');
+    await say(page, 'show registration analytics');
     await page.waitForSelector('text=not available to your role');
   });
 
@@ -103,23 +111,18 @@ try {
       (o) => (o as HTMLOptionElement).value,
     );
     await page.selectOption('#role', organizerId);
-    await page.waitForSelector('text=signed in as organizer');
-    await page.click('#suggestions button:has-text("Best slot")');
+    await page.waitForFunction(() => document.body.dataset.role === 'organizer');
+    await page.waitForSelector('#meta[data-state="ok"]');
+    await say(page, 'best slot for a tech talk');
     const f = await viewFrame(page, '.block.slot');
     return `${await f.$$eval('.block.slot', (l) => l.length)} suggested slots`;
   });
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: 'docs/screenshots/03-schedule-dark.png' });
 
   await step('organizer analytics: dashboard bar chart renders', async () => {
-    await page.click('#suggestions button:has-text("Show registration analytics")');
-    const f = await viewFrame(page, 'svg g.row');
-    return `${await f.$$eval('svg g.row', (l) => l.length)} bars`;
+    await say(page, 'show registration analytics');
+    const f = await viewFrame(page, '.kpi');
+    return `${await f.$$eval('.kpi', (l) => l.length)} KPI tiles, ${await f.$$eval('.bar', (l) => l.length)} category bars`;
   });
-  await page.click('#theme');
-  await page.waitForTimeout(600);
-  await page.locator('.view-frame').last().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: 'docs/screenshots/04-dashboard.png' });
 
   await step('no uncaught errors in the page', async () => {
     const real = consoleErrors.filter((e) => !/favicon/.test(e));
@@ -129,5 +132,5 @@ try {
   await browser.close();
   await host.close();
 }
-console.log(failures ? 'E2E: FAIL' : 'E2E: PASS (screenshots in docs/screenshots/)');
+console.log(failures ? 'E2E: FAIL' : 'E2E: PASS');
 process.exit(failures ? 1 : 0);

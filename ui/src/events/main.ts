@@ -139,6 +139,11 @@ async function act(e: Ev, cancel: boolean, redraw: () => void): Promise<void> {
   }
 }
 
+/** After a redraw replaced the focused button, put focus on the (new) primary action. */
+function focusAction(scope: HTMLElement): void {
+  scope.querySelector<HTMLElement>('.btn.done, .btn.primary:not([disabled])')?.focus();
+}
+
 function actionButton(e: Ev, redraw: () => void, open = true): HTMLButtonElement {
   const mine = !!e.registered_by_me;
   const b = h('button', {
@@ -328,7 +333,12 @@ function board(): void {
 
 function card(e: Ev): HTMLElement {
   const el = h('article', { class: 'card lift ev', 'data-event-id': e.id, 'aria-label': e.title });
-  const redraw = () => el.replaceWith(card(e));
+  const redraw = () => {
+    const hadFocus = el.contains(document.activeElement);
+    const next = card(e);
+    el.replaceWith(next);
+    if (hadFocus) focusAction(next); // keep the keyboard user's place
+  };
   const details = h('button', { class: 'btn', text: 'Details', 'aria-label': `Details for ${e.title}` });
   details.addEventListener('click', () => {
     skeleton(true);
@@ -378,7 +388,11 @@ function card(e: Ev): HTMLElement {
 function detail(d: Detail): void {
   const e = d.event;
   e.registered_by_me = d.registered_by_me;
-  const redraw = () => detail({ ...d, registered_by_me: !!e.registered_by_me });
+  const redraw = () => {
+    const hadFocus = root.contains(document.activeElement);
+    detail({ ...d, registered_by_me: !!e.registered_by_me });
+    if (hadFocus) focusAction(root);
+  };
   const back = h(
     'button',
     { class: 'btn back', 'aria-label': 'Back to all events' },

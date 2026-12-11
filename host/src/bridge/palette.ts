@@ -178,14 +178,22 @@ function highlighted(text: string, hits: number[]): DocumentFragment {
 
 function render(): void {
   const q = input.value.trim();
-  results = actions()
+  const scored = actions()
     .map((a) => {
       const m = fuzzy(q, a.label);
       const d = m ? null : a.detail ? fuzzy(q, a.detail) : null;
       return m ? { a, hits: m.hits, score: m.score } : d ? { a, hits: [], score: d.score - 3 } : null;
     })
-    .filter((x): x is { a: Action; hits: number[]; score: number } => !!x)
-    .sort((x, y) => (q ? y.score - x.score : 0));
+    .filter((x): x is { a: Action; hits: number[]; score: number } => !!x);
+  if (q) {
+    // Best match first, but keep each section together (one heading per group, groups ordered by best match).
+    scored.sort((x, y) => y.score - x.score);
+    const best = new Map<string, number>();
+    for (const r of scored) best.set(r.a.group, Math.max(best.get(r.a.group) ?? -Infinity, r.score));
+    const order = [...best.keys()].sort((x, y) => best.get(y)! - best.get(x)!);
+    scored.sort((x, y) => order.indexOf(x.a.group) - order.indexOf(y.a.group)); // stable: keeps score order within a group
+  }
+  results = scored;
   if (q) results = results.slice(0, 40);
   index = Math.min(index, Math.max(0, results.length - 1));
   list.textContent = '';
