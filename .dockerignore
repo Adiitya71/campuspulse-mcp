@@ -1,0 +1,13 @@
+node_modules
+ui/dist
+host
+tests
+docs
+data
+.git
+.github
+.env
+.env.*
+.keys.local.json
+*.log
+coverage

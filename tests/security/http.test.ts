@@ -58,6 +58,13 @@ describe('authentication', () => {
     const r = await request(base).get('/healthz');
     expect(r.status).toBe(200);
     expect(r.body.status).toBe('ok');
+    expect(Object.keys(r.body).sort()).toEqual(['server', 'status']);
+  });
+  it('/healthz answers for any Host (platform probes) while /mcp still enforces the Host allow-list', async () => {
+    const probe = await request(base).get('/healthz').set('Host', 'internal-probe.local');
+    expect(probe.status).toBe(200);
+    const mcp = await request(base).post('/mcp').set(MCP_HEADERS).set('Host', 'internal-probe.local').set('Authorization', `Bearer ${keyOf('student')}`).send(INIT);
+    expect(mcp.status).toBe(403);
   });
 });
 

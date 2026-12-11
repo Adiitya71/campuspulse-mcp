@@ -6,13 +6,13 @@ Owner: Member 4 (Host, LLM and Testing). Security tests are co-owned by Member 3
 
 | Command | What it runs | Last result (2026-12-11, Node 26.14, macOS) |
 |---|---|---|
-| `npm test` | All vitest suites: unit, integration, security, UI | **100/100 passed** |
+| `npm test` | All vitest suites: unit, integration, security, UI | **101/101 passed** |
 | `npm run test:unit` | Pure logic: weather client, scheduling, policy, keys, errors, host LLM loop | 39 passed |
 | `npm run test:integration` | Every tool, resource and prompt through a real MCP `Client` (in-memory transport), plus UI rendering | 39 passed |
-| `npm run test:security` | HTTP auth, RBAC, hardening, injection, secrets | 22 passed |
+| `npm run test:security` | HTTP auth, RBAC, hardening, injection, secrets | 23 passed |
 | `npm run smoke` | Starts the real host with the **mock LLM** over **stdio**, then again over **Streamable HTTP**, and runs a scripted conversation | **21/21 checks, SMOKE: PASS** |
 | `npm run test:e2e` | Headless Chromium (Playwright): real host page, double-iframe sandbox, Register clicked inside the view, role switch, theme | **9/9 steps, E2E: PASS** |
-| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 100/100 |
+| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 101/101 |
 
 The full per-test listing from the last real run is in [TEST_RESULTS.md](TEST_RESULTS.md). Regenerate it before the demo.
 
@@ -88,6 +88,7 @@ All of these were found by the tests above during development.
 | 7 | UI test (M3), test bug | Asserted zero classic scripts, but the harness converts the bundle itself | Assert exactly one script with no injected code | ui.test.ts |
 | 8 | **Smoke test (M5), security** | A student calling the hidden `create_event` with invalid arguments got an *input validation* error. The SDK validates before the handler runs, so this leaked the schema of a tool hidden from that role | The schema wrapper checks the role first, so unauthorized callers always get `FORBIDDEN` | http.test.ts "authorization precedes validation"; smoke |
 | 9 | Browser e2e screenshot (M5) | `suggest_best_slot` returned overlapping suggestions on the same day (10:00–12:00 and 11:00–13:00) | `rankSlots` skips candidates that overlap an already chosen slot | scheduling.test.ts "never returns overlapping suggestions" |
+| 10 | Deployment review (M7) | `/healthz` was mounted *after* the Host-header check. With `ALLOWED_HOSTS=<public hostname>`, the Docker `HEALTHCHECK` (127.0.0.1) and platform probes would get 403, so the container would be marked unhealthy | `/healthz` moved before the Host check. It returns no data, so DNS rebinding is not a concern for it. `/mcp` keeps the check | http.test.ts "/healthz answers for any Host … while /mcp still enforces the Host allow-list" |
 
 ## 4. MCP Inspector click-through (manual)
 

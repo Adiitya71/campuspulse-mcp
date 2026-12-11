@@ -1,2 +1,195 @@
-# DECISIONS
-_To be completed._
+# Decisions
+
+These are the non-obvious choices, why we made them, and what would change our mind. Each entry was
+decided while building, without stopping to ask, as the brief required.
+
+## D1. MCP TypeScript SDK v2 (split packages)
+
+**Choice:**
+
+| Package | Version |
+|---|---|
+| `@modelcontextprotocol/server` | 2.5.0 |
+| `@modelcontextprotocol/client` | 2.5.0 |
+| `@modelcontextprotocol/express` | 2.0.2 |
+| `@modelcontextprotocol/node` | 2.1.2 |
+
+**Why:**
+- v2 is the current line.
+- It gives us `serveStdio(factory)` and `createMcpHandler(factory)`, which build a server per connection
+  or request with `authInfo`. That is exactly what per-user RBAC needs.
+- It validates input through Standard Schema (zod v4), and ships `hostHeaderValidation` and
+  `originValidation`.
+
+**Cost:** fewer blog posts and examples than v1. We read the package type definitions instead.
+
+## D2. ext-apps 2.0.4 works with SDK v2, so we use `registerAppTool`
+
+**Question:** do the MCP Apps helpers (`@modelcontextprotocol/ext-apps`) work with SDK v2, or would we
+have to write the `_meta` by hand?
+
+**Result:** they work.
+- `registerAppTool` and `registerAppResource` accept the v2 `McpServer`.
+- `App` (view side) and `AppBridge` (host side) interoperate.
+- `registerAppTool` writes both `_meta.ui.resourceUri` and the legacy `_meta["ui/resourceUri"]`, so
+  older hosts also find the view.
+
+**Verified by:** `tests/integration/ui.test.ts` (a real AppBridge and view in jsdom) and the browser e2e
+test (a real Chromium with the double iframe).
+
+## D3. Register every tool for every role, then filter the lists with middleware
+
+**Alternative:** register only the allowed tools for each principal.
+
+**Why we didn't:**
+- We want a *uniform* `FORBIDDEN` answer when someone calls a tool they cannot see. Unregistered tools
+  would give a different "tool not found" error, and the response would differ by role.
+- It keeps one registration path that is easy to test.
+
+**How:** `server.server.use(method, middleware)` on the four list methods removes entries the role may
+not use ([`createServer.ts:55`](../server/src/createServer.ts#L55)). Handlers re-check the policy
+anyway (defense in depth).
+
+## D4. Authorize before validating input
+
+The SDK validates input *before* calling the handler. A student who called `create_event` with bad
+arguments would therefore get a detailed validation error that describes a tool they are not allowed
+to see.
+
+**Fix:** we wrap the schema (`withAuditOnInvalid`). When the role is not allowed, validation is skipped,
+so the handler runs and returns `FORBIDDEN`. When the role is allowed, rejected input is audited as
+`error:VALIDATION`. This was found by a security test (bug log entry 3 in [TESTING.md](TESTING.md)).
+
+## D5. Stateless Streamable HTTP
+
+**Choice:** there are no sessions. Every POST builds a server for the authenticated key, answers, and is
+discarded.
+
+**Why:**
+- Our tools are request/response only: no server-initiated sampling and no long subscriptions.
+- Stateless mode scales horizontally with no sticky sessions or shared session store.
+- Auth is checked on every request.
+
+**Revisit if:** we add resource subscriptions or progress notifications for long jobs.
+
+## D6. SQLite via better-sqlite3
+
+**Why:**
+- No database server to run for the demo or the graders.
+- Real SQL with foreign keys, `CHECK` constraints and indexes.
+- Synchronous transactions (`BEGIN IMMEDIATE`) make the capacity check race-free.
+- WAL mode handles concurrent reads.
+
+**Limit:** a single node. Moving to Postgres means replacing the `Repos` class (all SQL lives there).
+
+## D7. Run TypeScript with tsx; no compile step
+
+**Choice:**
+- The server and host run with `tsx`, both in development and in Docker (`node --import tsx`).
+- `npm run build` bundles only what the browser needs (the views and the host bundle) and type-checks
+  everything with `tsc --noEmit`.
+- `tsx` is a runtime dependency, so `npm ci --omit=dev` still runs the server.
+
+**Why:** there is no `dist/` to keep in sync, and stack traces point at the source. The start-up cost
+(about 300 ms) does not matter here.
+
+## D8. TypeScript 5.9, not 7
+
+TypeScript 7 (the native port) was available. typescript-eslint did not support it at the time, so we
+pinned 5.9.3 to keep lint and typecheck on the same compiler.
+
+## D9. Our own API-key middleware instead of the SDK's `requireBearerAuth`
+
+The SDK's bearer helper is designed around OAuth token verification and metadata. Our keys are opaque
+and stored as hashes. A 20-line middleware ([`httpAuth.ts`](../server/src/auth/httpAuth.ts)) does the
+following:
+- Returns a generic 401 with `WWW-Authenticate: Bearer`.
+- Resolves the key in constant time.
+- Sets `req.auth` in the SDK's `AuthInfo` shape, so `createMcpHandler` passes it through.
+
+Moving to OAuth means swapping this one file (see [SECURITY.md](SECURITY.md#oauth-20-the-production-path-not-implemented)).
+
+## D10. Mock LLM provider as the default
+
+A live demo must not depend on Wi-Fi or an API key. `MockProvider` maps intents (search, register,
+details, best slot, analytics) to the **same** function calls a real model would make. Everything after
+the model's decision is real: MCP calls, auth, DB and views.
+
+Gemini (`@google/genai`, `gemini-3.5-flash-lite` by default) is one environment variable away, and it
+uses the same `LlmProvider` interface. We replay the raw model content between steps, so Gemini's thought
+signatures are preserved.
+
+## D11. Playwright browsers stored inside `node_modules`
+
+The brief forbids global installs. `PLAYWRIGHT_BROWSERS_PATH=0` makes Playwright put Chromium under
+`node_modules/playwright-core/.local-browsers` instead of `~/Library/Caches`. The variable is set in the
+npm script, because Playwright reads it at import time.
+
+## D12. `WEATHER_DISABLED=1` in the smoke test
+
+The smoke test must be deterministic and runnable offline (CI, demo laptops on bad Wi-Fi). By default
+[`demoEnv.ts`](../scripts/lib/demoEnv.ts) sets `WEATHER_DISABLED=1`. Tools then report
+`weather: {available: false}`, and the slot-ranking path for a missing forecast is exercised.
+`SMOKE_LIVE_WEATHER=1 npm run smoke` runs the same checks against live Open-Meteo. Unit tests use a fake
+`fetch` with fixed rain probabilities, so the ranking assertions do not depend on today's forecast.
+
+## D13. Double-iframe sandbox on a second port
+
+The MCP Apps spec recommends a sandbox proxy on a different origin. We serve
+[`sandbox.html`](../host/public/sandbox.html) from port 5174. It renders the view in a `srcdoc` iframe
+with `sandbox="allow-scripts"`, so the view has an opaque origin. This matches what production hosts
+do, and the e2e test checks it.
+
+## D14. Every time is Asia/Kolkata and is stored as UTC ISO strings
+
+- Events are stored as UTC ISO-8601 strings, which sort correctly as plain text.
+- Input may include an offset or be a date only.
+- Business hours (07:00–23:00) and the slot search are computed in `CAMPUS_TIMEZONE` with `Intl`, so no
+  date library is needed.
+- Tool outputs include the `timezone` field, so models and views do not guess.
+
+## D15. Slot ranking formula
+
+`score = 100 − 0.6 × rain% − 10 (outdoor venue with no forecast) − 5 (outside 10:00–19:00)`
+
+The rules:
+- At most 2 slots per day, for variety.
+- Suggestions never overlap each other.
+- Slots that clash with existing events are excluded.
+
+The formula is simple enough to explain in a viva and is tested in
+[`scheduling.test.ts`](../tests/unit/scheduling.test.ts). Rain dominates for outdoor venues, which is
+the point of the feature.
+
+## D16. Weather service design
+
+- 5 s timeout and 1 retry with backoff.
+- Results cached for 10 minutes; failures cached for 60 s.
+- Concurrent requests for the same key share one in-flight request.
+- The response is validated with zod.
+
+**Why:** a classroom demo with 20 students must not trigger Open-Meteo's rate limits, and an outage must
+not take the demo down. The 60 s failure cache stops the server from retrying a dead API on every call.
+
+## D17. Single-file views (vite-plugin-singlefile)
+
+Each view is one self-contained HTML file of about 212 KiB, with JS and CSS inlined. The `ui://`
+resource is that file. The CSP can then allow **no** network or external resources at all, which is the
+strictest MCP Apps setting.
+
+## D18. Fresh-clone check in a scratch directory
+
+The M7 check copies the project, without `node_modules`, to a scratch directory and runs
+`npm install && npm run build && npm test && npm run smoke` there.
+
+## D19. `fsevents` install script denied
+
+`fsevents` is a macOS-only optional dependency of Vite and Playwright that ships prebuilt binaries. It is
+not needed for anything we run, so it is listed under `deny` in the npm `allowScripts` settings, and
+installs run no unreviewed scripts.
+
+## D20. The Docker image runs the TypeScript sources through tsx
+
+This is the same code path as development (D7). The image is a multi-stage build: dependencies and view
+bundles are built in the first stage, and the runtime stage has production dependencies only and runs as
+the `node` user. `SEED_ON_START=1` seeds an empty volume on first start.

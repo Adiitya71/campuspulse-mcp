@@ -28,7 +28,7 @@ const counts = {
 };
 db.close();
 
-const keyFile = path.resolve('.keys.local.json');
+const keyFile = path.resolve(process.env.CAMPUSPULSE_KEYS_FILE || '.keys.local.json');
 fs.writeFileSync(keyFile, JSON.stringify(keys, null, 2) + '\n', { mode: 0o600 });
 console.log(`Seeded ${config.databasePath}:`, counts);
 console.log(`Wrote ${keys.length} API keys to ${keyFile} (gitignored; do not commit).`);

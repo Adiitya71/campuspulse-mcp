@@ -17,8 +17,8 @@ export const BODY_LIMIT = '64kb';
 
 /**
  * Builds the Express app for the Streamable HTTP transport. Middleware order:
- *   helmet → Host header check → Origin check → CORS → JSON body (64 KB)
- *   → /healthz (public) → rate limit (per API key, else per IP) → API-key auth → /mcp
+ *   helmet → /healthz (public, any Host) → Host header check → Origin check → CORS → JSON body (64 KB)
+ *   → rate limit (per API key, else per IP) → API-key auth → /mcp
  * The MCP endpoint is stateless: createMcpHandler builds a fresh server per request
  * from the factory, using the authenticated principal (so tools/list is role-specific).
  */
@@ -29,6 +29,16 @@ export function createHttpApp(deps: AppDeps): Express {
   app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
 
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
+  // Liveness probe for Docker/Render/Fly. Placed before the Host check on purpose: platform probes and the
+  // image HEALTHCHECK call it via 127.0.0.1 or an internal hostname, and it returns no data worth rebinding for.
+  app.get('/healthz', (_req, res) => {
+    try {
+      deps.repos.db.prepare('SELECT 1').get();
+      res.json({ status: 'ok', server: SERVER_INFO });
+    } catch {
+      res.status(503).json({ status: 'unavailable' });
+    }
+  });
   app.use(hostHeaderValidation(http.allowedHosts)); // DNS-rebinding protection (SDK helper)
   const originHosts = http.corsOrigins.map((o) => new URL(o).hostname);
   app.use(originValidation(originHosts)); // SDK helper; requests without Origin (non-browser) pass
@@ -42,15 +52,6 @@ export function createHttpApp(deps: AppDeps): Express {
     }),
   );
   app.use(express.json({ limit: BODY_LIMIT }));
-
-  app.get('/healthz', (_req, res) => {
-    try {
-      deps.repos.db.prepare('SELECT 1').get();
-      res.json({ status: 'ok', server: SERVER_INFO });
-    } catch {
-      res.status(503).json({ status: 'unavailable' });
-    }
-  });
 
   app.use(
     '/mcp',

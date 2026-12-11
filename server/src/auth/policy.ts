@@ -2,9 +2,9 @@ import type { Role } from '../db/types.js';
 
 /**
  * Central RBAC policy: which role may use which tool, resource and prompt.
- * Used twice: (1) to decide what gets registered for a caller, so `tools/list`,
- * `resources/list` and `prompts/list` only show what that role may use, and
- * (2) re-checked inside every handler (defence in depth).
+ * Used twice: (1) by the list-filter middleware in createServer.ts, so `tools/list`,
+ * `resources/list` and `prompts/list` only show what the caller's role may use, and
+ * (2) re-checked inside every handler before input validation (defence in depth).
  * Row-level rules (students register only themselves, organizers see only their
  * own analytics) live in the individual tool handlers.
  */

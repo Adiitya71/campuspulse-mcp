@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Build (UI bundles, host bundle, typecheck)
+        run: npm run build
+      - name: Unit, integration, security and UI tests
+        run: npm test
+      - name: Smoke (mock LLM, stdio + Streamable HTTP)
+        run: npm run smoke
+      - name: Browser e2e (headless Chromium)
+        run: |
+          PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install --with-deps chromium-headless-shell
+          npm run test:e2e
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: docs/screenshots/
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t campuspulse-mcp .
+      - name: Start and probe /healthz
+        run: |
+          docker run -d --name cp -p 3001:3001 -e SEED_ON_START=1 -e ALLOWED_HOSTS=localhost,127.0.0.1 campuspulse-mcp
+          for i in $(seq 1 30); do curl -fsS http://localhost:3001/healthz && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3001/mcp)" = "401"
