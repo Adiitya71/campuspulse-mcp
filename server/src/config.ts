@@ -50,7 +50,7 @@ export type AppConfig = {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const e = EnvSchema.parse(env);
   return {
-    databasePath: path.resolve(e.DATABASE_PATH),
+    databasePath: e.DATABASE_PATH === ':memory:' ? ':memory:' : path.resolve(e.DATABASE_PATH),
     campus: { lat: e.CAMPUS_LAT, lon: e.CAMPUS_LON, timezone: e.CAMPUS_TIMEZONE },
     stdioApiKey: e.CAMPUSPULSE_API_KEY || undefined,
     http: {
