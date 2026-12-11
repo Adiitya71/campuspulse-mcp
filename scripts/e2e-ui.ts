@@ -154,8 +154,17 @@ async function run(type: BrowserType): Promise<void> {
 
     await check('status reaches "Connected" (never stuck on "Connecting…")', async () => {
       await connected(page);
-      const first = await page.textContent('#log li:first-child .method');
-      if (!first?.startsWith('initialize'))
+      // A new MCP connection must show its initialize handshake (catches the SSE start race). The host
+      // caches one connection per user, so a later engine may reuse the default student's connection:
+      // then the inspector must show its empty state instead of stale entries.
+      const first = await page
+        .waitForSelector('#log li:first-child .method', { timeout: 5_000 })
+        .then((e) => e.textContent())
+        .catch(() => null);
+      if (first === null) {
+        if (await page.isHidden('#log-empty'))
+          throw new Error('inspector shows neither initialize nor its empty state');
+      } else if (!first.startsWith('initialize'))
         throw new Error(`inspector starts with "${first}", not initialize`);
       return (await page.textContent('#meta'))?.trim();
     });
@@ -337,6 +346,50 @@ async function run(type: BrowserType): Promise<void> {
       await p.close();
       return href;
     });
+
+    // ---- the view must start when framed from either host origin (localhost too) ----
+    await check(
+      'sandbox headers allow framing: frame-ancestors = host origins, no X-Frame-Options, CORP cross-origin',
+      async () => {
+        const sb = new URL('/sandbox.html', host.sandboxUrl);
+        sb.searchParams.set('host', host.hostUrl);
+        const r = await fetch(sb);
+        const h = Object.fromEntries(r.headers);
+        if (h['x-frame-options']) throw new Error(`X-Frame-Options: ${h['x-frame-options']}`);
+        const fa = /frame-ancestors ([^;]+)/.exec(h['content-security-policy'] ?? '')?.[1] ?? '';
+        for (const o of [host.hostUrl, host.hostUrl.replace('127.0.0.1', 'localhost')])
+          if (!fa.split(' ').includes(o)) throw new Error(`frame-ancestors lacks ${o}: ${fa}`);
+        if (h['cross-origin-resource-policy'] !== 'cross-origin')
+          throw new Error(`CORP ${h['cross-origin-resource-policy']}`);
+        return fa;
+      },
+    );
+    await check(
+      'framed from http://localhost: "Show tech events this week" renders the board, no "could not render"',
+      async () => {
+        const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+        const errors: string[] = [];
+        p.on('pageerror', (e) => errors.push(e.message));
+        await p.goto(host.hostUrl.replace('127.0.0.1', 'localhost'));
+        await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
+        if (!(await p.isHidden('#conn-error'))) throw new Error('connection banner visible while connected');
+        if (await p.getAttribute('#conn-error', 'role'))
+          throw new Error('hidden banner still has role=alert');
+        await p.click('#suggestions >> text=/show tech events this week/i');
+        const outcome = await Promise.race([
+          p
+            .waitForSelector('.view-error', { timeout: 25_000 })
+            .then(async (e) => `ERROR ${await e.textContent()}`),
+          viewFrame(p, 'article.card').then(() => 'board'),
+        ]);
+        if (outcome !== 'board') throw new Error(outcome);
+        if (await p.locator('text=/could not render/i').count()) throw new Error('"could not render" shown');
+        await p.waitForSelector('#log li:has-text("ui/initialize")', { timeout: 10_000 });
+        if (errors.length) throw new Error(errors.join('; '));
+        await p.close();
+        return 'board + bridge ui/initialize in inspector';
+      },
+    );
   } finally {
     await browser.close();
   }

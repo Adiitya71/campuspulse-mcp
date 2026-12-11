@@ -157,11 +157,16 @@ function showConnError(title: string, reason: string, retry: () => void): void {
   setStatus('error', 'Disconnected');
   $('conn-error-title').textContent = title;
   $('conn-error-reason').textContent = reason;
+  // role=alert only while shown, so nothing is announced or exposed while connected.
+  $('conn-error').setAttribute('role', 'alert');
   $('conn-error').hidden = false;
   retryAction = retry;
 }
 function hideConnError(): void {
   $('conn-error').hidden = true;
+  $('conn-error').removeAttribute('role');
+  $('conn-error-title').textContent = '';
+  $('conn-error-reason').textContent = '';
   retryAction = null;
 }
 $('conn-retry').addEventListener('click', () => {

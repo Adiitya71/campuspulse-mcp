@@ -275,6 +275,10 @@ export async function startHost(
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'no-store',
+      // Embedding is controlled by frame-ancestors above, so never send X-Frame-Options
+      // (it would override nothing useful and older engines treat it as "deny").
+      // CORP cross-origin: the host page on another origin must be allowed to load this document.
+      'Cross-Origin-Resource-Policy': 'cross-origin',
     });
     res.send(sandboxHtml);
   });
