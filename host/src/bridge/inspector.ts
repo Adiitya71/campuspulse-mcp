@@ -48,12 +48,25 @@ function row(e: LogEntry): HTMLLIElement {
   return li;
 }
 
+/** Set a count badge; a rise plays a short bump so new traffic is noticed without stealing focus. */
+function setCount(node: HTMLElement, n: number): void {
+  const prev = Number(node.textContent) || 0;
+  node.textContent = String(n);
+  if (n > prev) {
+    node.classList.remove('bump');
+    void node.offsetWidth; // restart the animation
+    node.classList.add('bump');
+  }
+}
+
 function counts(): void {
   for (const t of TABS) {
-    const n = entries.filter((x) => x.tab === t).length;
-    $(`tab-${t}`).querySelector('.tab-count')!.textContent = String(n);
+    setCount(
+      $(`tab-${t}`).querySelector<HTMLElement>('.tab-count')!,
+      entries.filter((x) => x.tab === t).length,
+    );
   }
-  $('log-count').textContent = String(entries.length);
+  setCount($('log-count'), entries.length);
 }
 
 function updateEmpty(): void {

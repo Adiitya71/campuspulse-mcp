@@ -1428,6 +1428,16 @@ dialog::backdrop {
 dialog[open] {
   animation: pop var(--dur-ui) var(--ease) both;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .bump {
+    animation: bump var(--dur-layout) var(--ease);
+  }
+}
+@keyframes bump {
+  40% {
+    transform: scale(1.25);
+  }
+}
 @keyframes pop {
   from {
     opacity: 0;

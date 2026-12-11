@@ -4,6 +4,7 @@
  * scheme and computes the MCP Apps style variables that are sent to the sandboxed views.
  */
 import type { McpUiStyles } from '@modelcontextprotocol/ext-apps/app-bridge';
+import { transition } from './dom.js';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 const KEY = 'cp-theme';
@@ -33,7 +34,7 @@ function apply(): void {
 export function setThemePref(p: ThemePref): void {
   if (p === 'system') localStorage.removeItem(KEY);
   else localStorage.setItem(KEY, p);
-  apply();
+  transition(apply); // cross-fade the whole page (skipped with reduced motion)
 }
 export function onThemeChange(l: (effective: 'light' | 'dark') => void): void {
   listeners.add(l);
