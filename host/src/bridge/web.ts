@@ -5,7 +5,11 @@
  * - protocol inspector: server-sent JSON-RPC log + the iframe bridge traffic
  * All dynamic text is set with textContent (no innerHTML).
  */
+import '../../../ui/src/styles/tokens.css';
+import '../styles/fonts.css';
+import '../styles/app.css';
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge';
+import { effectiveTheme, hostStyles, initTheme, onThemeChange, setThemePref } from './theme.js';
 import type { CallToolResult, JSONRPCMessage, Transport } from '@modelcontextprotocol/client';
 
 type Role = 'student' | 'organizer' | 'admin';
@@ -113,9 +117,6 @@ const state = {
   cfg: null as Config | null,
   busy: false,
   started: false,
-  theme:
-    (localStorage.getItem('cp-theme') as 'light' | 'dark' | null) ??
-    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   bridges: new Set<AppBridge>(),
 };
 
@@ -350,7 +351,8 @@ async function mountView(container: HTMLElement, step: Step): Promise<void> {
       { serverTools: {}, openLinks: {}, logging: {}, message: { text: {} } },
       {
         hostContext: {
-          theme: state.theme,
+          theme: effectiveTheme(),
+          styles: { variables: hostStyles() },
           displayMode: 'inline',
           locale: navigator.language,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -626,15 +628,11 @@ async function startSession(userId: number): Promise<void> {
   $('meta').title = `MCP server: ${state.cfg!.mcpTarget}`;
 }
 
-function applyTheme(): void {
-  document.documentElement.dataset.theme = state.theme;
-  state.bridges.forEach((b) => b.setHostContext({ theme: state.theme }));
-}
-$('theme').addEventListener('click', () => {
-  state.theme = state.theme === 'dark' ? 'light' : 'dark';
-  localStorage.setItem('cp-theme', state.theme);
-  applyTheme();
+onThemeChange((theme) => {
+  const styles = { variables: hostStyles() };
+  state.bridges.forEach((b) => b.setHostContext({ theme, styles }));
 });
+$('theme').addEventListener('click', () => setThemePref(effectiveTheme() === 'dark' ? 'light' : 'dark'));
 
 function fillUsers(users: User[]): void {
   const sel = $<HTMLSelectElement>('role');
@@ -659,7 +657,7 @@ function fillUsers(users: User[]): void {
 }
 
 async function main(): Promise<void> {
-  applyTheme();
+  initTheme();
   setInspector(localStorage.getItem('cp-inspector') !== '0');
   setStatus('connecting', 'Loading…');
   try {

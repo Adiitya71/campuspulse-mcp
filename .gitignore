@@ -3,6 +3,8 @@ dist/
 ui/dist/
 host/public/app.js
 host/public/app.js.map
+host/public/styles.css
+host/public/assets/
 coverage/
 *.log
 .env

@@ -75,7 +75,10 @@ else
 // 3. build
 if (!fs.existsSync('ui/dist/events.html') || newest('ui/src') > mtime('ui/dist/events.html'))
   run('Building ui:// views…', 'npm', ['run', 'build:ui']);
-if (newest('host/src/bridge') > mtime('host/public/app.js'))
+if (
+  Math.max(newest('host/src/bridge'), newest('host/src/styles'), newest('ui/src/styles')) >
+  Math.min(mtime('host/public/app.js'), mtime('host/public/styles.css'))
+)
   run('Building the host bundle…', 'npm', ['run', 'build:host']);
 
 // 4. start

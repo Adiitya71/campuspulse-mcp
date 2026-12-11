@@ -6,4 +6,6 @@ package-lock.json
 # Docs are hand-formatted (wide tables); TEST_RESULTS.md is generated
 *.md
 host/public/app.js.map
+host/public/styles.css
+host/public/assets
 docs/screenshots

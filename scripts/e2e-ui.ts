@@ -237,8 +237,21 @@ async function run(type: BrowserType): Promise<void> {
 
     await check('dark theme applies to host and view', async () => {
       await page.click('#theme');
-      const bg = await page.$eval('body', (e) => getComputedStyle(e).backgroundColor);
-      if (bg !== 'rgb(14, 16, 20)') throw new Error(`body background ${bg}`);
+      // The scheme is dark and the page background really is dark (luminance from a canvas pixel).
+      const { scheme, bg, lum } = await page.evaluate(() => {
+        const c = document.createElement('canvas').getContext('2d')!;
+        const bg = getComputedStyle(document.body).backgroundColor;
+        c.fillStyle = bg;
+        c.fillRect(0, 0, 1, 1);
+        const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+        return {
+          scheme: document.documentElement.dataset.scheme,
+          bg,
+          lum: (0.2126 * r! + 0.7152 * g! + 0.0722 * b!) / 255,
+        };
+      });
+      if (scheme !== 'dark' || lum > 0.15)
+        throw new Error(`scheme ${scheme}, body background ${bg} (luminance ${lum.toFixed(2)})`);
       const f = await viewFrame(page, 'article.card');
       await f.waitForFunction(() => document.documentElement.dataset.theme === 'dark', null, {
         timeout: 5000,

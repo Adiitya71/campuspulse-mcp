@@ -1,61 +1,24 @@
 /* CampusPulse host UI. Light + dark themes via [data-theme] on <html>. */
 :root {
-  --bg: #f5f6f8;
-  --surface: #ffffff;
-  --surface-2: #f0f2f5;
-  --fg: #16181d;
-  --fg-2: #5b6170;
-  --fg-3: #8a909c;
-  --border: #e3e6eb;
-  --border-strong: #d2d6dd;
-  --accent: #2563eb;
-  --accent-2: #1d4ed8;
-  --accent-soft: #e8efff;
-  --accent-fg: #ffffff;
-  --user-bubble: #2563eb;
-  --user-fg: #ffffff;
-  --ok: #15803d;
-  --ok-soft: #e7f6ec;
-  --warn: #b45309;
-  --err: #c2262e;
-  --err-soft: #fdecec;
-  --req: #2563eb;
-  --res: #15803d;
-  --notif: #8a909c;
-  --code-bg: #f6f7f9;
-  --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 8%);
-  --shadow-lg: 0 8px 24px rgb(16 24 40 / 10%);
-  --radius: 14px;
-  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  color-scheme: light;
-}
-[data-theme='dark'] {
-  --bg: #0e1014;
-  --surface: #171a21;
-  --surface-2: #1f232c;
-  --fg: #e9ebef;
-  --fg-2: #a3a9b5;
-  --fg-3: #737a87;
-  --border: #2a2f3a;
-  --border-strong: #3a404d;
-  --accent: #5b8cff;
-  --accent-2: #7aa2ff;
-  --accent-soft: #1c2742;
-  --accent-fg: #0b1020;
-  --user-bubble: #3b6ef0;
-  --user-fg: #ffffff;
-  --ok: #4ade80;
-  --ok-soft: #12291c;
-  --warn: #fbbf24;
-  --err: #f87171;
-  --err-soft: #2d1416;
-  --req: #7aa2ff;
-  --res: #4ade80;
-  --notif: #737a87;
-  --code-bg: #12151b;
-  --shadow: 0 1px 2px rgb(0 0 0 / 40%);
-  --shadow-lg: 0 8px 24px rgb(0 0 0 / 45%);
-  color-scheme: dark;
+  /* Aliases onto the design tokens (ui/src/styles/tokens.css); replaced by the redesign. */
+  --fg: var(--text);
+  --fg-2: var(--text-2);
+  --fg-3: var(--text-3);
+  --border: var(--line);
+  --border-strong: var(--n-7);
+  --user-bubble: var(--accent);
+  --user-fg: var(--accent-fg);
+  --ok: var(--success-text);
+  --ok-soft: var(--success-soft);
+  --err: var(--danger-text);
+  --err-soft: var(--danger-soft);
+  --req: var(--accent-text);
+  --res: var(--success-text);
+  --notif: var(--text-3);
+  --code-bg: var(--surface-2);
+  --shadow: var(--shadow-sm);
+  --radius: var(--r-12);
+  --mono: var(--font-code);
 }
 
 * {
@@ -67,14 +30,7 @@ body {
   margin: 0;
 }
 body {
-  font:
-    14px/1.5 system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Helvetica Neue',
-    Arial,
-    sans-serif;
+  font: 14px/1.5 var(--font-ui);
   background: var(--bg);
   color: var(--fg);
   display: flex;
@@ -168,8 +124,8 @@ button:disabled {
   background: var(--accent);
   color: var(--accent-fg);
 }
-[data-theme='light'] .i-sun,
-[data-theme='dark'] .i-moon {
+[data-scheme='light'] .i-sun,
+[data-scheme='dark'] .i-moon {
   display: none;
 }
 
@@ -286,15 +242,15 @@ button:disabled {
   background: #ffedd5;
   color: #c2410c;
 }
-[data-theme='dark'] .role-badge[data-role='student'] {
+[data-scheme='dark'] .role-badge[data-role='student'] {
   background: #1c2742;
   color: #93b4ff;
 }
-[data-theme='dark'] .role-badge[data-role='organizer'] {
+[data-scheme='dark'] .role-badge[data-role='organizer'] {
   background: #2a1a3d;
   color: #d8b4fe;
 }
-[data-theme='dark'] .role-badge[data-role='admin'] {
+[data-scheme='dark'] .role-badge[data-role='admin'] {
   background: #3a2112;
   color: #fdba74;
 }
@@ -945,7 +901,7 @@ button:disabled {
 .log li[data-transport='postMessage'] .tag {
   color: #9333ea;
 }
-[data-theme='dark'] .log li[data-transport='postMessage'] .tag {
+[data-scheme='dark'] .log li[data-transport='postMessage'] .tag {
   color: #d8b4fe;
 }
 .log .ms {
