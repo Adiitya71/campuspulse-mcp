@@ -48,6 +48,11 @@ Owner: Member 3. Every control below is tested. The test name is in the last col
 3. **Rows.**
    - `register_for_event`: students and organizers can register only themselves
      ([`registerForEvent.ts:71`](../server/src/tools/registerForEvent.ts#L71)).
+   - `cancel_registration`: available to every role, but only for yourself unless you are an admin; it runs
+     in an immediate transaction, is idempotent (`not_registered` on a repeat) and is refused once the event
+     has started ([`cancelRegistration.ts`](../server/src/tools/cancelRegistration.ts)).
+   - `get_event_details` attendees: the list of who registered is included only for admins and for the
+     event's own organizer; students never receive it (tested in `tools.test.ts`, "attendee privacy").
    - `event_analytics`: organizers see only their own events, and asking about another organizer's
      event returns `FORBIDDEN`.
    - `campus://audit/recent`: admins only.

@@ -6,14 +6,16 @@ Owner: Member 4 (Host, LLM and Testing). Security tests are co-owned by Member 3
 
 | Command | What it runs | Last result (2026-12-11, Node 26.14, macOS) |
 |---|---|---|
-| `npm test` | All vitest suites: unit, integration, security, UI | **104/104 passed** |
+| `npm test` | All vitest suites: unit, integration, security, UI | **110/110 passed** |
 | `npm run test:unit` | Pure logic: weather client, scheduling, policy, keys, errors, host LLM loop, mock date phrases | 41 passed |
-| `npm run test:integration` | Every tool, resource and prompt through a real MCP `Client` (in-memory transport), plus UI rendering | 39 passed |
+| `npm run test:integration` | Every tool, resource and prompt through a real MCP `Client` (in-memory transport), plus the three views in jsdom | 45 passed |
 | `npm run test:security` | HTTP auth, RBAC, hardening, injection, secrets, no HSTS/upgrade on http | 24 passed |
 | `npm run smoke` | Starts the real host with the **mock LLM** over **stdio**, then again over **Streamable HTTP**, and runs a scripted conversation | **21/21 checks, SMOKE: PASS** |
-| `npm run test:e2e` | Headless Chromium (Playwright): real host page, double-iframe sandbox, Register clicked inside the view, role switch, theme | **9/9 steps, E2E: PASS** |
-| `npm run test:ui` | Host UI in **Chromium and WebKit** at 1280×800 against the MCP server over Streamable HTTP (README setup): page is http with no upgrade/HSTS headers and `no-store`; stylesheet served as `text/css` and applied; status reaches "Connected" and the inspector starts with `initialize`; 23 users in 3 groups; "show tech events this week" renders the board; tool chip; Register inside the view; colour-coded inspector; dark theme; inspector filters, clear, close and reopen; all 5 suggestion chips; Send button; **all 23 users** reconnect with their own key; all 4 welcome cards; zero navigations, console errors or failed requests; MCP-down banner + Retry; boot banner when `app.js` is blocked; sandbox headers (frame-ancestors = both host origins, no X-Frame-Options, CORP cross-origin); framed from `http://localhost`, the board renders with no "could not render" and bridge `ui/initialize` appears in the inspector. Saves `docs/screenshots/ui-{chromium,webkit}-{a..d}.png` and `ui-error-state.png` | **36/36 checks (18 per engine), UI CHECK: PASS** |
-| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 104/104 |
+| `npm run test:e2e` | Headless Chromium (Playwright) over the **stdio** transport: real host page, double-iframe sandbox, Register clicked inside the view, bridge traffic, role switch, theme, analytics | **9/9 steps, E2E: PASS** |
+| `npm run test:ui` | Host UI in **Chromium and WebKit** against the MCP server over Streamable HTTP: plain http and gzip; tokens and Inter load; status pill; welcome (name + 4 cards); **⌘K palette by keyboard**; **role switch changes the tools** (pill count, palette, rail); composer keys and slash menu; **keyboard-only registration** (Tab/Enter, focus ring, toast, focus kept); **views render, never "could not render"** (board, detail, analytics); full screen + Esc; step rows and inspector tabs; theme persists; all 23 users; phone layout (bottom tabs, no sideways scroll, dock sheet); zero navigations, console errors or failed requests; MCP-down banner + Retry; boot banner; sandbox headers; framed from `http://localhost` | **36/36 checks (18 per engine), UI CHECK: PASS** |
+| `npm run test:lighthouse` | Lighthouse on the host page: desktop and mobile × light and dark; fails below 95 in performance, accessibility or best practices | desktop 100/100/96, mobile 99/100/96 (both themes) |
+| `npm run screenshots` | Chromium and WebKit × 1440×900, 1024×768, 390×844 × light and dark, plus welcome, palette, analytics and event-detail scenes → `docs/screenshots/` | 20 images |
+| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 110/110 |
 
 The full per-test listing from the last real run is in [TEST_RESULTS.md](TEST_RESULTS.md). Regenerate it before the demo.
 
@@ -29,7 +31,7 @@ All "actual" values come from real runs of the commands above.
 
 | # | Area | Test case | Input | Expected | Actual | Status |
 |---|---|---|---|---|---|---|
-| 1 | Protocol | Role-filtered `tools/list` | student vs organizer client | student: 3 tools; organizer: 6 | 3 / 6 | PASS |
+| 1 | Protocol | Role-filtered `tools/list` | student vs organizer client | student: 4 tools; organizer: 7 | 4 / 7 | PASS |
 | 2 | Protocol | Strict input schema | `tools/list` → `create_event.inputSchema` | `additionalProperties:false`, `title.maxLength:120`, `outputSchema` present | as expected | PASS |
 | 3 | Protocol | Resources and prompts filtered by role | student `resources/list`, `prompts/list` | no `campus://audit/recent`, no `plan_event` | as expected | PASS |
 | 4 | search_events | Upcoming events with weather | `{page_size:50}` | ≥40 events, all upcoming; outdoor events have `weather`; 1 API call (cache) | ≥40 events, `fetch.calls = 1` | PASS |
@@ -73,6 +75,12 @@ All "actual" values come from real runs of the commands above.
 | 42 | Host | Invented tool | model calls `create_event` as student | not executed: "Unknown tool create_event" | as expected | PASS |
 | 43 | Smoke | stdio and HTTP end to end | `npm run smoke` | 21/21 | 21/21, SMOKE: PASS | PASS |
 | 44 | Browser | Real double-iframe | `npm run test:e2e` | proxy on another origin; view origin `null`; Register works inside sandbox | proxy `http://localhost:<other port>`, view origin `null`, 9/9 | PASS |
+| 45 | Tools | Cancel is idempotent | `cancel_registration` twice for the same event | `cancelled` (seat freed), then `not_registered` | as expected | PASS |
+| 46 | RBAC | Cancel for someone else | student cancels user 20's registration; admin does | `FORBIDDEN`; admin succeeds | as expected | PASS |
+| 47 | Tools | Cancel after the event started | `cancel_registration` for a past event | `VALIDATION` (closed) | as expected | PASS |
+| 48 | Privacy | Attendee list | `get_event_details` as student, other organizer, event's organizer, admin | attendees only for the last two | as expected | PASS |
+| 49 | Analytics | Registrations timeline | `event_analytics` | 28 daily points, zero-filled, campus time zone | as expected | PASS |
+| 50 | Browser | Keyboard-only registration | `/events`, Tab to Register, Enter (Chromium and WebKit) | visible focus ring, "Registered ✓", toast, focus stays on the card | as expected | PASS |
 
 ## 3. Bugs found and fixed
 
@@ -97,6 +105,11 @@ All of these were found by the tests above during development.
 | 15 | test:ui screenshot review | The inspector on a fresh page replayed the last 100 messages of *other* sessions and users | No replay; each page shows only its user's connection plus its own bridge; it waits for the stream before connecting | test:ui "inspector starts with initialize" |
 | 16 | test:ui screenshot review | The inspector was blank (no entries, no empty state) when all entries were hidden by the filters | JS-managed empty state: "No messages yet" vs "All messages are filtered out" | test:ui "inspector controls" |
 | 17 | **User report 3** (Events board: "the view did not start within 15 seconds") | Not reproducible on the current code: framed from both `127.0.0.1` and `localhost`, the proxy sends `sandbox-proxy-ready` in Chromium and WebKit. Same symptom as bug 14 (proxy script crashed before announcing), so most likely an old host process or tab. The proxy headers were already correct (no X-Frame-Options, frame-ancestors = host origins) | Sandbox now also sends `Cross-Origin-Resource-Policy: cross-origin`; the hidden "Not connected" banner no longer carries text or `role=alert` until a real disconnect | test:ui "sandbox headers allow framing" and "framed from http://localhost … no could not render" |
+| 18 | Lighthouse (step 8) | Mobile performance 90: the host served `app.js` (248 kB) uncompressed | `node:zlib` gzip middleware with an mtime cache (no dependency); minified build; stamped assets cached | `test:ui` "assets gzipped", `test:lighthouse` |
+| 19 | Lighthouse | `aria-expanded` on the message textarea; the palette button's name did not contain its visible text; inspector `li` entries had no list parent | Attribute removed; name from content; `role="article"` on entries | `test:lighthouse` (accessibility 100) |
+| 20 | test:ui, keyboard-only | After Register or Cancel the card was redrawn and keyboard focus fell back to the page | Focus restored to the card's primary action | `test:ui` "keyboard only" asserts `.btn.done` is focused |
+| 21 | Screenshot review | The palette repeated the PANELS and TOOLS headings when a query interleaved groups | Results keep each section together, sections ordered by best match | `test:ui` ⌘K check, screenshot |
+| 22 | Screenshot review | At 2× device scale the events board was laid out at half width | **Not an app bug**: Playwright's headless Chromium mis-sizes cross-origin iframes at 2× (real Chrome and WebKit measure 718/718). Screenshots are taken at 1× | `scripts/screenshots.ts` |
 
 ## 4. MCP Inspector click-through (manual)
 
@@ -114,7 +127,7 @@ npm run inspect -- student      # to compare roles
 | Step | Click | Expected |
 |---|---|---|
 | 1 | Open the URL Inspector prints, then **Connect** | Status "Connected"; server `campuspulse 1.0.0`; the instructions text is shown |
-| 2 | **Tools → List Tools** | Organizer: 6 tools. Student: only `search_events`, `get_event_details`, `register_for_event` |
+| 2 | **Tools → List Tools** | Organizer: 7 tools. Student: only `search_events`, `get_event_details`, `register_for_event`, `cancel_registration` |
 | 3 | Select `search_events`, set `category = tech`, **Run Tool** | Text "Found N event(s)…" plus `structuredContent.events[]` with `seats_left` |
 | 4 | Look at the `search_events` tool JSON | `_meta.ui.resourceUri = "ui://campuspulse/events.html"` |
 | 5 | `get_event_details` with an outdoor event id (Sports Ground / Central Lawn) | `weather.available: true` with a `summary` (or `false` with a reason if offline) |

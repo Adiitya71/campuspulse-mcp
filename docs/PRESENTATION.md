@@ -8,7 +8,7 @@
 | 2 | The problem | M1 | Scattered notices, double-booked venues, rained-out outdoor events, no capacity control |
 | 3 | Why MCP | M4 | One server works with any host (Claude, VS Code, ours). Tools, resources, prompts and UI are all standard. |
 | 4 | Architecture: host, client, server | M4 | Use the diagram from ARCHITECTURE.md. Point at the transports: stdio locally, HTTP when deployed. |
-| 5 | The server: 6 tools, 4 resources, 2 prompts | M1 | Mention conflict detection, the rain-penalized slot ranking, and SQLite transactions |
+| 5 | The server: 7 tools, 4 resources, 2 prompts | M1 | Mention conflict detection, the rain-penalized slot ranking, and SQLite transactions |
 | 6 | MCP Apps: `ui://` views | M2 | Three views; `_meta.ui.resourceUri`; a double-iframe sandbox; `callServerTool` from the Register button |
 | 7 | Security | M3 | API keys stored as hashes, 3-layer RBAC, authorize-before-validate, HTTP hardening, prompt-injection defenses |
 | 8 | LLM loop and inspector | M4 | Gemini or the mock; the inspector shows every JSON-RPC message |
@@ -49,7 +49,7 @@ Host (host/)  ── LLM loop (agent.ts, MAX_STEPS=6) ── Gemini | Mock
 Server (server/src)
    createServer(deps, principal) → list filter middleware (POLICY)
    tool call: policy (before validation) → zod → run → audit → toToolError
-   tools: search_events, get_event_details, register_for_event | create_event, suggest_best_slot, event_analytics
+   tools: search_events, get_event_details, register_for_event, cancel_registration | create_event, suggest_best_slot, event_analytics
    resources: campus://venues, campus://events/{id}, campus://policies/event-rules, campus://audit/recent (admin)
    prompts: plan_event, weekly_digest      ui://campuspulse/{events,schedule,dashboard}.html
    weather: Open-Meteo, 5s timeout, 1 retry, 10-min cache, zod, never throws

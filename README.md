@@ -7,8 +7,8 @@ capacity is not enforced.
 CampusPulse fixes this with an **MCP server** that any MCP host (Claude Desktop, VS Code, or our own
 web host) can use:
 
-- **Students** find and register for events in natural language, or by clicking **Register** in an
-  interactive events board rendered inside the chat.
+- **Students** find, register for and cancel events in natural language, or by clicking **Register**
+  in an interactive events board rendered inside the chat.
 - **Organizers** create events with automatic venue-conflict detection and a weather-aware
   "best slot" suggestion that uses a real forecast (Open-Meteo).
 - **Organizers and admins** see registration analytics in a dashboard view.
@@ -16,7 +16,7 @@ web host) can use:
 It demonstrates the full MCP architecture:
 
 - Host, Client and Server.
-- 6 tools, 4 resources and 2 prompts.
+- 7 tools, 4 resources and 2 prompts.
 - 3 `ui://` UI resources rendered in a sandbox.
 - Two transports: stdio and Streamable HTTP.
 - API-key authentication and role-based access control.
@@ -32,6 +32,39 @@ flowchart LR
   S --> D[(SQLite)]
   S --> W["Open-Meteo forecast API"]
 ```
+
+## The interface
+
+A calm, fast, spacious host UI (think Linear meets Vercel): a collapsible rail on the left, one centred
+chat column, and a resizable **protocol inspector** dock on the right. Every screenshot below is generated
+by `npm run screenshots` from the real running stack (mock LLM, seeded data).
+
+![Chat with the events board, light theme](docs/screenshots/chat-chromium-1440-light.png)
+![Chat with the events board, dark theme](docs/screenshots/chat-chromium-1440-dark.png)
+
+| Analytics (organizer) | Event detail (admin sees attendees) |
+|---|---|
+| ![Analytics view](docs/screenshots/analytics-chromium-1440-light.png) | ![Event detail view](docs/screenshots/event-detail-chromium-1440-dark.png) |
+
+| Command palette (⌘K) | Welcome |
+|---|---|
+| ![Command palette](docs/screenshots/palette-chromium-1440-light.png) | ![Welcome screen](docs/screenshots/welcome-chromium-1440-dark.png) |
+
+| Phone, light (WebKit) | Phone, dark (WebKit) | Tablet, dark (WebKit) |
+|---|---|---|
+| ![390 light](docs/screenshots/chat-webkit-390-light.png) | ![390 dark](docs/screenshots/chat-webkit-390-dark.png) | ![1024 dark](docs/screenshots/chat-webkit-1024-dark.png) |
+
+- **Chat:** streaming replies, collapsible tool-step rows with highlighted JSON, `ui://` views inline as
+  sandboxed cards (full screen, retry on error), slash commands `/events`, `/register`, `/analytics`, `/weather`.
+- **Keyboard:** `⌘K` / `Ctrl K` command palette (tools, prompts, users, theme, panels), `/` focus the message
+  box, `i` inspector, `t` theme, `[` rail, `n` new conversation, `?` shortcuts, `Esc` closes things.
+  Everything, including registering for an event, works without a mouse.
+- **Themes:** light, dark or follow the system, persisted. The views follow live through the MCP Apps
+  style variables the host sends. All colours, type, spacing, radii, shadows and motion come from one file,
+  [ui/src/styles/tokens.css](ui/src/styles/tokens.css) (OKLCH, one indigo→violet accent).
+- **Quality gates:** each view is under 60 kB gzipped (the build fails otherwise), the host JS is about
+  67 kB gzipped, and `npm run test:lighthouse` requires Lighthouse ≥ 95 for performance, accessibility and
+  best practices, on desktop and mobile, light and dark. Respects `prefers-reduced-motion`.
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Plan: [docs/PLAN.md](docs/PLAN.md). How each mark
 in the rubric is evidenced: [docs/RUBRIC_MAP.md](docs/RUBRIC_MAP.md).
@@ -71,10 +104,12 @@ Run things individually:
 | MCP server over Streamable HTTP | `npm run start:http` | `POST http://127.0.0.1:3001/mcp` with `Authorization: Bearer <key>`. `GET /healthz` is public. |
 | Host against the HTTP server | `MCP_TRANSPORT=http npm run start:host` | Start `npm run start:http` first. |
 | MCP Inspector | `npm run inspect -- organizer` | Also accepts `student` or `admin`. Downloads the Inspector with `npx` the first time. |
-| All automated tests | `npm test` | Unit, integration, security and UI-in-jsdom (100 tests). |
+| All automated tests | `npm test` | Unit, integration, security and UI-in-jsdom (110 tests). |
 | End-to-end smoke | `npm run smoke` | Runs the real servers over stdio and HTTP, plus the host with the mock LLM. |
 | Browser e2e | `npm run test:e2e` | Uses headless Chromium. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell` |
-| Host UI check | `npm run test:ui` | Chromium **and WebKit** at 1280×800, against the MCP server over HTTP. Clicks every option and button; fails on any navigation, console error or failed request, a missing stylesheet, an empty dropdown, a stuck "Connecting…" or a missing events board. Also tests the error banner and the boot banner. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit` |
+| Host UI check | `npm run test:ui` | Chromium **and WebKit**, against the MCP server over HTTP (36 checks): tokens and fonts, ⌘K palette, role switch changes the tools, composer keys, **keyboard-only registration**, views render (never "could not render"), full screen, inspector tabs, theme persistence, all 23 users, phone layout, and the error states (MCP down, blocked script, sandbox headers). Fails on any navigation, console error or failed request. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit` |
+| Screenshots | `npm run screenshots` | Chromium and WebKit × 1440×900, 1024×768, 390×844 × light and dark, plus extra scenes, into `docs/screenshots/` |
+| Lighthouse | `npm run test:lighthouse` | Needs the stack running (`npm run dev:all`) and Chrome. Fails below 95 in any category, desktop or mobile, light or dark |
 | Diagnose a running host | `npm run diagnose -- http://127.0.0.1:5173` | Prints every request, header, failure and console message in Chromium and WebKit |
 | Lint, format, typecheck | `npm run lint`, `npm run format`, `npm run typecheck` | |
 
@@ -89,9 +124,9 @@ makes real MCP calls: it only replaces the model's decision about which tool to 
 
 | Role | Name | What they see |
 |---|---|---|
-| student | Aarav Shah (id 4), plus 19 more | 3 tools: search, details, register |
-| organizer | Rohan Deshmukh (id 2) | All 6 tools. Analytics cover their own events only. |
-| admin | Dr. Meera Kulkarni (id 1) | All 6 tools, all analytics, and the `campus://audit/recent` resource |
+| student | Aarav Shah (id 4), plus 19 more | 4 tools: search, details, register, cancel |
+| organizer | Rohan Deshmukh (id 2) | All 7 tools. Analytics cover their own events only; sees attendees of their own events. |
+| admin | Dr. Meera Kulkarni (id 1) | All 7 tools, all analytics, all attendees, and the `campus://audit/recent` resource |
 
 The web host's user switcher lists all 23 seeded users, grouped by role. Each user gets their own MCP
 connection with their own API key on the host server; keys are never sent to the browser.
@@ -100,10 +135,10 @@ connection with their own API key on the host server; keys are never sent to the
 
 ```
 server/   MCP server: tools, resources, prompts, auth, SQLite, weather service, stdio + HTTP entry points
-ui/       The 3 MCP App views (events board, schedule, dashboard), each bundled to one HTML file
+ui/       The 3 MCP App views (events board + detail, schedule, analytics), one HTML file each, plus the shared design tokens and mini-kit
 host/     Web host: Express API, LLM loop (Gemini or mock), MCP clients, sandbox proxy, inspector
 tests/    vitest: unit, integration, security, and UI (jsdom + a real AppBridge)
-scripts/  seed, smoke, browser e2e, UI build, Inspector launcher, test report
+scripts/  seed, smoke, browser e2e, UI tests, screenshots, Lighthouse gate, UI build, Inspector launcher, test report
 docs/     Plan, architecture, security, testing, viva, presentation, team, rubric map
 ```
 

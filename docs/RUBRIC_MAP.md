@@ -23,7 +23,7 @@ Status key:
 ## 3. MCP server development (15)
 
 - **Evidence:**
-  - 6 tools in `server/src/tools/`.
+  - 7 tools in `server/src/tools/`.
   - 4 resources in [`dataResources.ts`](../server/src/resources/dataResources.ts).
   - 2 prompts in [`prompts.ts`](../server/src/prompts/prompts.ts).
   - Remote deployment: [`Dockerfile`](../Dockerfile) and [DEPLOY.md](DEPLOY.md).

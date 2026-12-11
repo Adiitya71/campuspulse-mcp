@@ -236,3 +236,45 @@ both consistent with every symptom:
 - The inspector replayed other sessions' traffic, and it was blank when every entry was filtered out.
 
 See bugs 12–16 in [TESTING.md](TESTING.md).
+
+## D22. Design system: one token file, OKLCH, `light-dark()`
+
+All visual decisions live in [`ui/src/styles/tokens.css`](../ui/src/styles/tokens.css): a 12-step neutral
+scale, one indigo→violet accent, semantic colours, five category colours, type, a 4px spacing grid, radii,
+layered shadows and motion tokens. Colours use `light-dark()`, so a theme is a `color-scheme` and nothing
+is duplicated. `[data-theme]` holds the user's choice (system, light, dark; persisted) and `[data-scheme]`
+the effective one. Views run on another origin and cannot share the host's stylesheet, so the host resolves
+the tokens to real colours and sends them as MCP Apps `styles.variables`; views map them back to the same
+token names. The category palette comes from the dataviz reference (validated); a text label always
+accompanies a colour, so the lighter light-mode steps are still WCAG-readable.
+
+## D23. Zod's JSON-Schema converter is stubbed in the view bundles only
+
+The MCP App SDK imports zod, and zod's `schemas.js` pulls in its JSON-Schema converter, about 5.5 kB
+gzipped that a view never calls. Each view must stay under 60 kB gzipped, so the `ui` build replaces that
+module with a stub whose exports are generated from zod's own source (no missing-export warnings).
+`scripts/build-ui.ts` fails the build if any view exceeds the budget. The server and host are untouched.
+
+## D24. `cancel_registration`, and attendees are not public
+
+A registration flow needs an undo, so there is a seventh tool. It is available to every role, but only
+for yourself unless you are an admin; it is idempotent (`not_registered` on a repeat), runs in an
+immediate transaction like registration, and is refused once the event has started. The event detail view
+shows who registered, which is personal data: the server sends `attendees` only to admins and the event's
+own organizer, so the rule holds for any host, not just our UI. `search_events` also returns
+`registered_by_me` so a view can show the right button without a second call.
+
+## D25. The host compresses its own assets; no dependency added
+
+Lighthouse showed mobile performance 90 because `app.js` (248 kB) went over the wire uncompressed. A
+small middleware ([`compress.ts`](../host/src/compress.ts)) gzips HTML, JS, CSS and source maps with
+`node:zlib`, caches by file mtime, refuses path traversal and never touches streams (SSE) or woff2. The
+bundle is also built as a plain entry instead of Vite library mode, because library mode leaves ES output
+unminified. Result: 67 kB gzipped, mobile 99. Stamped (`?v=`) assets are immutable; fonts cache for a week.
+
+## D26. Screenshots are shot at 1× device scale
+
+At 2× Playwright's bundled headless Chromium sizes cross-origin iframes at half width, so the view looks
+cramped. Real Chrome and WebKit measure correctly (checked), so it is a tooling quirk and not an app bug.
+All images are 1× so they are reproducible on any machine, with reduced motion on so animations are
+already at rest.

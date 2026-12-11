@@ -29,7 +29,7 @@ flowchart TB
 
   subgraph Server["CampusPulse MCP server (server/src)"]
     Factory["createServer(deps, principal)<br/>role-filtered lists"]
-    Tools["6 tools"]
+    Tools["7 tools"]
     Res["4 resources + 3 ui:// resources"]
     Prompts["2 prompts"]
     Auth["API key → Principal → POLICY"]
@@ -160,6 +160,22 @@ server/src/
   services/                       weather (Open-Meteo), scheduling (pure conflict + ranking logic)
   db/                             schema, connection, repos (parameterized SQL), seed data
   lib/                            errors, audit, logger, text sanitizing, time zones
-ui/src/                           shared (App wiring, safe DOM builder) + events / schedule / dashboard
-host/src/                         server.ts (API + sandbox origin), agent.ts, llm/, mcpClient.ts, bridge/web.ts
+ui/src/styles/tokens.css         design tokens: the single source of truth (OKLCH colours, type, space, radius, shadow, motion)
+ui/src/shared/                    App wiring, safe DOM builder, kit.css/kit.ts (buttons, chips, meters, toasts, states)
+ui/src/                           events (board + detail) / schedule / dashboard (analytics): vanilla TS, pure SVG
+host/src/                         server.ts (API + sandbox origin, gzip), compress.ts, agent.ts, llm/, mcpClient.ts
+host/src/bridge/                  browser app: web.ts (entry), chat, composer, palette, inspector, views (AppBridge),
+                                  theme, toast, dom (+ lucide icons), state
+host/src/styles/                  fonts.css (self-hosted Inter + JetBrains Mono), app.css (layout, uses only tokens)
 ```
+
+### Host UI
+
+- **One theme source.** `tokens.css` uses `light-dark()`; `[data-theme]` picks the scheme (system, light or
+  dark, persisted) and `[data-scheme]` mirrors the effective one. The host resolves the tokens to real
+  colours and sends them to each sandboxed view as MCP Apps `styles.variables` (`setHostContext`), so
+  views follow theme changes live without sharing a stylesheet across origins.
+- **Layout.** 64px rail (expands to 240px), one 760px chat column, a 360px resizable inspector dock
+  (Requests / Bridge / Notifications). Under 768px the rail becomes bottom tabs and the dock a bottom sheet.
+- **Bundles.** The host is one ES module (about 67 kB gzipped) plus one stylesheet; each view is a single
+  HTML file under 60 kB gzipped (`scripts/build-ui.ts` fails the build otherwise).

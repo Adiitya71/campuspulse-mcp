@@ -12,7 +12,7 @@ Before you start:
 npm install && npm run seed && npm run build:ui
 ```
 
-Pick a key from `.keys.local.json`. The organizer key shows all 6 tools; a student key shows 3. In the
+Pick a key from `.keys.local.json`. The organizer key shows all 7 tools; a student key shows 4. In the
 snippets below, replace `/ABS/PATH/campuspulse-mcp` with the absolute path of this folder (`pwd`).
 
 **Why absolute paths?** Hosts start servers from their own working directory. `DATABASE_PATH` and `.env`
@@ -127,7 +127,7 @@ header `Authorization: Bearer <key>`.
 
 | Check | Expected |
 |---|---|
-| The tool list with an organizer key | 6 tools: `search_events`, `get_event_details`, `register_for_event`, `create_event`, `suggest_best_slot`, `event_analytics` |
+| The tool list with an organizer key | 7 tools: `search_events`, `get_event_details`, `register_for_event`, `cancel_registration`, `create_event`, `suggest_best_slot`, `event_analytics` |
 | The tool list with a student key | 3 tools. The organizer tools are absent. |
 | Ask: "What tech events are coming up?" | The host calls `search_events {category:"tech"}` and lists real seeded events |
 | Ask: "Tell me about event 13" | `get_event_details` returns the Cricket Tournament with a forecast for its date (outdoor venue) |
