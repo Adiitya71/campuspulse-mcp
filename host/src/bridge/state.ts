@@ -119,6 +119,12 @@ export const TOOL_PROMPTS: Record<string, string> = {
   event_analytics: 'Show registration analytics',
 };
 
+/** What the card calls itself: the events view doubles as the event detail, so name it after the tool. */
+export function viewTitle(uri: string, tool: string): string {
+  if (tool === 'get_event_details') return 'Event details';
+  return VIEW_TITLES[uri] ?? 'App view';
+}
+
 export const VIEW_TITLES: Record<string, string> = {
   'ui://campuspulse/events.html': 'Events board',
   'ui://campuspulse/schedule.html': 'Schedule',

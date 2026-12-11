@@ -82,6 +82,112 @@ describe('agent loop with the mock provider (real MCP server in memory)', () => 
     await client.close();
   });
 
+  it('"cancel my registration for the garba night" finds the user\'s registration and cancels it', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'student');
+    const conn = asConnection(client, 'student');
+    const mock = new MockProvider();
+    const cancel = () =>
+      runTurn(newSession('student'), 'cancel my registration for the garba night', conn, mock, ctx);
+    const registeredIds = (out: Awaited<ReturnType<typeof cancel>>) =>
+      (
+        out.steps[0]!.result.structuredContent as {
+          events: Array<{ id: number; registered_by_me: boolean }>;
+        }
+      ).events
+        .filter((e) => e.registered_by_me)
+        .map((e) => e.id);
+
+    // The seeded student is registered for two matching events: the soonest is cancelled, the rest is reported.
+    const first = await cancel();
+    expect(first.steps.map((x) => x.tool)).toEqual(['search_events', 'cancel_registration']);
+    const [soonest, other] = registeredIds(first) as [number, number];
+    expect(first.steps[1]!.args).toEqual({ event_id: soonest });
+    expect(first.steps[1]!.result.isError).not.toBe(true);
+    expect(first.reply).toMatch(/cancelled/i);
+    expect(first.reply).toContain(`#${other}`); // "you're still registered for ..."
+
+    const second = await cancel();
+    expect(second.steps[1]!.args).toEqual({ event_id: other });
+    expect(second.reply).toMatch(/cancelled/i);
+
+    // Nothing left: the mock must NOT call the tool.
+    const third = await cancel();
+    expect(third.steps.map((x) => x.tool)).toEqual(['search_events']);
+    expect(third.reply).toMatch(/not registered/i);
+    await client.close();
+  });
+
+  it('organizer "create an event ..." calls create_event with the parsed fields', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'organizer');
+    const out = await runTurn(
+      newSession('organizer'),
+      'Create a tech event called Rust Workshop on 28 Dec at 3pm at the Main Auditorium for 2 hours, capacity 80',
+      asConnection(client, 'organizer'),
+      new MockProvider(),
+      ctx,
+    );
+    expect(out.steps.map((x) => x.tool)).toEqual(['create_event']);
+    expect(out.steps[0]!.args).toEqual({
+      title: 'Rust Workshop',
+      category: 'tech',
+      venue_id: 1,
+      starts_at: '2026-12-28T15:00:00+05:30',
+      duration_minutes: 120,
+      capacity: 80,
+    });
+    expect(out.steps[0]!.result.isError).not.toBe(true);
+    expect(out.reply).toMatch(/Created #\d+ "Rust Workshop"/);
+    await client.close();
+  });
+
+  it('create_event: asks for the missing fields, then creates once they arrive', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'organizer');
+    const conn = asConnection(client, 'organizer');
+    const s = newSession('organizer');
+    const mock = new MockProvider();
+    const first = await runTurn(s, 'create an event Hack Night', conn, mock, ctx);
+    expect(first.steps).toHaveLength(0); // nothing is guessed
+    expect(first.reply).toMatch(/still need/i);
+    for (const f of ['category', 'date', 'start time', 'venue', 'capacity']) expect(first.reply).toContain(f);
+    expect(first.reply).not.toMatch(/still need:[^.]*title/);
+
+    const second = await runTurn(
+      s,
+      'workshop, 30 Dec at 6pm, Library Conference Room, 30 seats',
+      conn,
+      mock,
+      ctx,
+    );
+    expect(second.steps.map((x) => x.tool)).toEqual(['create_event']);
+    expect(second.steps[0]!.args).toMatchObject({
+      title: 'Hack Night',
+      category: 'workshop',
+      venue_id: 5,
+      starts_at: '2026-12-30T18:00:00+05:30',
+      capacity: 30,
+    });
+    expect(second.reply).toMatch(/Created/);
+    await client.close();
+  });
+
+  it('create_event is not offered to students', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'student');
+    const out = await runTurn(
+      newSession('student'),
+      'create an event Hack Night on 20 Dec',
+      asConnection(client, 'student'),
+      new MockProvider(),
+      ctx,
+    );
+    expect(out.steps).toHaveLength(0);
+    expect(out.reply).toMatch(/not available to your role \(student\)/);
+    await client.close();
+  });
+
   it('the model only sees tools allowed for the role', async () => {
     const env = makeEnv();
     const client = await connect(env, 'student');

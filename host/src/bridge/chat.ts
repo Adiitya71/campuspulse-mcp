@@ -194,7 +194,8 @@ export async function send(text: string): Promise<void> {
     body.append(textEl);
     await reveal(textEl, out.reply);
     // Render the UI of the last tool that has one (search -> register flows show the board once).
-    const withUi = [...out.steps].reverse().find((s) => s.uiResourceUri);
+    // A call that failed has nothing to show: the error is already in the step row and the reply.
+    const withUi = [...out.steps].reverse().find((s) => s.uiResourceUri && s.result.isError !== true);
     if (withUi) mountView(body, withUi, { send: (t) => void send(t) });
   } catch (err) {
     thinking.remove();

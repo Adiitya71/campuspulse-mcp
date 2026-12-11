@@ -6,6 +6,9 @@ import type { FunctionCall, LlmProvider, LlmRequest, LlmResponse, Turn } from '.
  *   "find tech events this week"          -> search_events
  *   "tell me about event #12"             -> get_event_details
  *   "register me for #12" / "...for the garba night" -> (search_events) -> register_for_event
+ *   "cancel my registration for the garba night"      -> search_events -> cancel_registration (yours only)
+ *   "create an event Hack Night on 20 Dec at 6pm at the Central Lawn, tech, capacity 120"
+ *                                         -> create_event (asks for whatever is missing first)
  *   "best slot for a 2h event at the Central Lawn"    -> suggest_best_slot
  *   "show registration analytics"         -> event_analytics
  * After tool results arrive it writes a short summary from the structured data.
@@ -37,10 +40,48 @@ export class MockProvider implements LlmProvider {
     const idMatch = /#\s?(\d+)|event (\d+)/.exec(msg);
     const eventId = idMatch ? Number(idMatch[1] ?? idMatch[2]) : undefined;
 
+    // ---- intent: create an event (organizer / admin) ----
+    const draft = createDraft(req.history, req.context.today, req.context.tz ?? 'Asia/Kolkata');
+    if (draft) {
+      if (!has('create_event')) return call('create_event', {}); // the "not available to your role" answer
+      if (results.length) return { text: summarize(last!.name, sc, failed, last!.response) };
+      if (draft.missing.length) return { text: askForMissing(draft) };
+      return call('create_event', draft.args);
+    }
+
     // ---- intent: cancel a registration ----
-    if (/\b(cancel|unregister|withdraw)\b/.test(msg) && eventId) {
-      if (!results.length) return call('cancel_registration', { event_id: eventId });
-      return { text: summarize(last!.name, sc, failed, last!.response) };
+    if (/\b(cancel|unregister|withdraw)\b/.test(msg)) {
+      if (eventId) {
+        if (!results.length) return call('cancel_registration', { event_id: eventId });
+        return { text: summarize(last!.name, sc, failed, last!.response) };
+      }
+      // By name: look the event up, then cancel the one the user is actually registered for.
+      if (!results.length)
+        return call('search_events', { ...searchArgs(msg, req.context.today), page_size: 20 });
+      if (last!.name === 'search_events' && !failed) {
+        const mine = (
+          (sc.events as Array<{
+            id: number;
+            title: string;
+            local_time: string;
+            registered_by_me?: boolean;
+          }>) ?? []
+        ).filter((e) => e.registered_by_me);
+        if (!mine.length)
+          return {
+            text: "You're not registered for any matching upcoming event, so there is nothing to cancel.",
+          };
+        return call('cancel_registration', { event_id: mine[0]!.id }); // the soonest one
+      }
+      // Several matches: the soonest was cancelled above; say what is left so nothing is a surprise.
+      const found = results.find((r) => r.name === 'search_events')?.response.structuredContent as
+        | { events?: Array<{ id: number; title: string; local_time: string; registered_by_me?: boolean }> }
+        | undefined;
+      const rest = (found?.events ?? []).filter((e) => e.registered_by_me).slice(1);
+      const note = rest.length
+        ? `\nYou're still registered for ${rest.map((e) => `#${e.id} ${e.title} (${e.local_time})`).join(', ')}. Say "cancel #${rest[0]!.id}" to cancel that one too.`
+        : '';
+      return { text: summarize(last!.name, sc, failed, last!.response) + note };
     }
 
     // ---- intent: register ----
@@ -145,6 +186,14 @@ const STOP = new Set([
   'list',
   'all',
   'some',
+  'cancel',
+  'registration',
+  'registrations',
+  'unregister',
+  'withdraw',
+  'from',
+  'booking',
+  'spot',
 ]);
 
 /** Date phrases a real model would turn into from/to (inclusive, campus-local dates). */
@@ -217,6 +266,16 @@ function summarize(
         : '';
       return `#${e.id} ${e.title} is on ${e.local_time} at ${e.venue.name}, ${e.seats_left} seats left.${w}`;
     }
+    case 'create_event': {
+      const e = sc.event as {
+        id: number;
+        title: string;
+        local_time: string;
+        venue: { name: string };
+        capacity: number;
+      };
+      return `Created #${e.id} "${e.title}" on ${e.local_time} at ${e.venue.name}, capacity ${e.capacity}.`;
+    }
     case 'cancel_registration':
       return sc.status === 'cancelled'
         ? `Cancelled. You're no longer registered for "${sc.event_title}" (${sc.seats_left} seats left).`
@@ -243,4 +302,177 @@ function summarize(
     default:
       return 'Done.';
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Creating an event from a sentence (what a real model does with the create_event schema)
+// ---------------------------------------------------------------------------------------------------------
+const CREATE_RE = /\b(create|add|schedule|organi[sz]e|host|set up|plan)\b[^.?!]*\bevent\b/i;
+const ASK_MARKER = 'To create the event I still need';
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+interface Draft {
+  fields: {
+    title?: string;
+    category?: string;
+    venue_id?: number;
+    date?: string;
+    time?: string;
+    capacity?: number;
+    duration_minutes: number;
+  };
+  missing: string[];
+  args: Record<string, unknown>;
+}
+
+/** The create request this turn belongs to, or undefined. Follow-ups answer our "still need" question. */
+function createDraft(history: Turn[], today: string, tz: string): Draft | undefined {
+  const users = history.flatMap((t, i) => (t.role === 'user' ? [{ i, text: t.text }] : []));
+  const cur = users.at(-1);
+  if (!cur) return undefined;
+  const prevModel = [...history.slice(0, cur.i)].reverse().find((t) => t.role === 'model' && t.text);
+  const answering = prevModel?.role === 'model' && prevModel.text?.startsWith(ASK_MARKER) === true;
+  if (!CREATE_RE.test(cur.text) && !answering) return undefined;
+  if (!answering && /\b(slot|best time|when should)\b/i.test(cur.text)) return undefined; // that is suggest_best_slot
+  // The segment: from the message that asked to create, to now.
+  let from = users.length - 1;
+  while (from > 0 && !CREATE_RE.test(users[from]!.text)) from--;
+  const texts = users.slice(from).map((u) => u.text);
+  const all = texts.join('. ');
+  const low = all.toLowerCase();
+
+  const fields: Draft['fields'] = { duration_minutes: durationFrom(low) };
+  fields.title = titleFrom(texts[0]!, all);
+  fields.category = CATEGORIES.find((c) => new RegExp(`\\b${c}\\b`).test(low));
+  fields.venue_id = venueFrom(low);
+  fields.date = dateFrom(low, today);
+  fields.time = timeFrom(low);
+  fields.capacity = capacityFrom(low);
+  // A bare answer to the last question: "120", or just a title.
+  const reply = texts.length > 1 ? texts.at(-1)!.trim() : '';
+  if (reply) {
+    if (fields.capacity === undefined && /^\d{1,5}$/.test(reply)) fields.capacity = Number(reply);
+    if (!fields.title && reply.length >= 3 && reply.length <= 120 && !/\d/.test(reply)) fields.title = reply;
+  }
+
+  const labels: Array<[keyof Draft['fields'], string]> = [
+    ['title', 'title'],
+    ['category', 'category (tech, cultural, sports, workshop or placement)'],
+    ['date', 'date'],
+    ['time', 'start time'],
+    ['venue_id', 'venue'],
+    ['capacity', 'capacity'],
+  ];
+  const missing = labels.filter(([k]) => fields[k] === undefined).map(([, l]) => l);
+  const args = missing.length
+    ? {}
+    : {
+        title: fields.title,
+        category: fields.category,
+        venue_id: fields.venue_id,
+        starts_at: `${fields.date}T${fields.time}:00${offsetFor(tz, fields.date!)}`,
+        duration_minutes: fields.duration_minutes,
+        capacity: fields.capacity,
+      };
+  return { fields, missing, args };
+}
+
+function askForMissing(d: Draft): string {
+  const f = d.fields;
+  const have = [
+    f.title && `title "${f.title}"`,
+    f.category && `category ${f.category}`,
+    f.date && `date ${f.date}`,
+    f.time && `time ${f.time}`,
+    f.venue_id && `venue #${f.venue_id}`,
+    f.capacity && `capacity ${f.capacity}`,
+  ].filter(Boolean);
+  return (
+    `${ASK_MARKER}: ${d.missing.join(', ')}.` +
+    (have.length ? ` So far I have ${have.join(', ')}.` : '') +
+    ' Reply with the missing details (one message is fine).'
+  );
+}
+
+const STOP_TITLE =
+  /[,;]|\s+(?:on|at|in|from|with|for|capacity|seats|starting|starts|category|date|venue|tomorrow|today|next|this)\b|\s+\d{4}-\d{2}-\d{2}|\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\s+\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+
+function titleFrom(first: string, all: string): string | undefined {
+  const quoted = /["“”']([^"“”']{3,120})["“”']/.exec(all);
+  if (quoted) return quoted[1]!.trim();
+  const labelled = /\b(?:title|name)\s*[:=]\s*([^,;.\n]{3,120})/i.exec(all);
+  if (labelled) return labelled[1]!.trim();
+  const m =
+    /\b(?:create|add|schedule|organi[sz]e|host|set up|plan)\s+(?:an?\s+|the\s+|new\s+)*(?:[\w-]+\s+){0,2}?event\b\s*(?:called|named|titled|:|-)?\s*(.*)$/i.exec(
+      first,
+    );
+  if (!m) return undefined;
+  const rest = m[1]!.replace(/^(?:called|named|titled)\s+/i, '').trim();
+  const cut = STOP_TITLE.exec(rest);
+  const title = (cut ? rest.slice(0, cut.index) : rest).replace(/[.\s]+$/, '').trim();
+  return title.length >= 3 ? title : undefined;
+}
+
+function durationFrom(low: string): number {
+  const h = /(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)\b/.exec(low);
+  if (h) return Math.round(Number(h[1]) * 60);
+  const mi = /(\d+)\s*(?:min|mins|minutes)\b/.exec(low);
+  return mi ? Number(mi[1]) : 120;
+}
+
+function capacityFrom(low: string): number | undefined {
+  const a = /\b(?:capacity|seats|limit|max(?:imum)?|up to)\s*(?:of|is|:)?\s*(\d{1,5})\b/.exec(low);
+  if (a) return Number(a[1]);
+  const b = /\b(\d{1,5})\s*(?:people|seats|attendees|students|participants|capacity)\b/.exec(low);
+  return b ? Number(b[1]) : undefined;
+}
+
+function timeFrom(low: string): string | undefined {
+  const ap = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/.exec(low);
+  if (ap) {
+    let h = Number(ap[1]) % 12;
+    if (ap[3] === 'pm') h += 12;
+    return `${String(h).padStart(2, '0')}:${ap[2] ?? '00'}`;
+  }
+  const hm = /(?<![\d-])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/.exec(low);
+  return hm ? `${hm[1]!.padStart(2, '0')}:${hm[2]}` : undefined;
+}
+
+function dateFrom(low: string, today: string): string | undefined {
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(low);
+  if (iso) return iso[0];
+  const year = Number(today.slice(0, 4));
+  const fix = (mo: number, d: number, y?: number): string => {
+    let yy = y ?? year;
+    let s = `${yy}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    if (!y && s < today) {
+      yy++;
+      s = `${yy}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+    return s;
+  };
+  const mon = MONTHS.join('|');
+  const dm = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${mon})[a-z]*(?:,?\\s+(\\d{4}))?`).exec(low);
+  if (dm) return fix(MONTHS.indexOf(dm[2]!), Number(dm[1]), dm[3] ? Number(dm[3]) : undefined);
+  const md = new RegExp(`\\b(${mon})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?`).exec(low);
+  if (md) return fix(MONTHS.indexOf(md[1]!), Number(md[2]), md[3] ? Number(md[3]) : undefined);
+  if (/\btomorrow\b/.test(low)) return addDays(today, 1);
+  if (/\btoday\b/.test(low)) return today;
+  const wd = WEEKDAYS.find((w) => new RegExp(`\\b${w}\\b`).test(low));
+  if (wd) {
+    const now = new Date(`${today}T12:00:00Z`).getUTCDay();
+    const delta = (WEEKDAYS.indexOf(wd) - now + 7) % 7 || 7;
+    return addDays(today, delta);
+  }
+  return undefined;
+}
+
+/** "+05:30" for a campus-local date (the tool wants an ISO time with an offset). */
+function offsetFor(tz: string, date: string): string {
+  const part = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' })
+    .formatToParts(new Date(`${date}T12:00:00Z`))
+    .find((p) => p.type === 'timeZoneName')?.value;
+  const m = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(part ?? '');
+  return m ? `${m[1]}${m[2]!.padStart(2, '0')}:${m[3] ?? '00'}` : '+00:00';
 }

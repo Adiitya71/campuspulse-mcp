@@ -1577,24 +1577,27 @@ dialog[open] {
   font-weight: 600;
   color: var(--text-2);
 }
-.segmented {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
+.field {
+  min-width: 0;
   margin: var(--sp-4) 0 0;
-  padding: 4px;
+  padding: 0;
   border: 0;
-  border-radius: var(--r-12);
-  background: var(--surface-2);
 }
-.segmented legend {
-  float: left;
-  width: 100%;
+.field legend {
   margin-bottom: var(--sp-2);
   padding: 0;
   font-size: var(--fs-13);
   font-weight: 600;
   color: var(--text-2);
+}
+/* One row, always: three equal columns that never wrap. */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--r-12);
+  background: var(--surface-2);
 }
 .segmented label {
   display: flex;
@@ -1602,6 +1605,8 @@ dialog[open] {
   justify-content: center;
   gap: 6px;
   height: 34px;
+  min-width: 0;
+  white-space: nowrap;
   border-radius: var(--r-8);
   font-size: var(--fs-13);
   font-weight: 500;

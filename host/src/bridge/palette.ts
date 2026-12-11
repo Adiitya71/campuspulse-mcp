@@ -6,6 +6,7 @@ import { send } from './chat.js';
 import { COMMANDS, fill } from './composer.js';
 import { $, el, icon, initials, MOD } from './dom.js';
 import { TOOL_ICONS, type IconName } from './icons.js';
+import { fuzzy } from './fuzzy.js';
 import { toggleDock } from './inspector.js';
 import { state, SUGGESTIONS, TOOL_PROMPTS } from './state.js';
 import { setThemePref } from './theme.js';
@@ -131,29 +132,6 @@ function actions(): Action[] {
     },
   );
   return out;
-}
-
-/** Subsequence match; scores word starts and consecutive letters. Returns matched indices or null. */
-export function fuzzy(query: string, text: string): { score: number; hits: number[] } | null {
-  if (!query) return { score: 0, hits: [] };
-  const q = query.toLowerCase();
-  const t = text.toLowerCase();
-  const hits: number[] = [];
-  let score = 0;
-  let ti = 0;
-  for (const ch of q) {
-    if (ch === ' ') continue;
-    const at = t.indexOf(ch, ti);
-    if (at < 0) return null;
-    const wordStart = at === 0 || /[\s_/#-]/.test(t[at - 1]!);
-    score +=
-      (wordStart ? 6 : 1) +
-      (hits.length && hits[hits.length - 1] === at - 1 ? 4 : 0) -
-      Math.min(at - ti, 5) * 0.2;
-    hits.push(at);
-    ti = at + 1;
-  }
-  return { score: score - t.length * 0.01, hits };
 }
 
 function highlighted(text: string, hits: number[]): DocumentFragment {

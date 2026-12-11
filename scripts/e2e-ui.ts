@@ -395,6 +395,102 @@ async function run(type: BrowserType): Promise<void> {
         .catch(() => Promise.reject(new Error('did not switch back')));
     });
 
+    await check(
+      'a failed tool call renders no view card; get_event_details opens the event detail view',
+      async () => {
+        await switchTo(page, 'student');
+        const cardsBefore = await page.$$eval('.view-card', (c) => c.length);
+        await ask(page, 'tell me about event #99999'); // no such event: get_event_details fails
+        if ((await page.$$eval('.view-card', (c) => c.length)) !== cardsBefore)
+          throw new Error('a view card was rendered for a tool call that returned an error');
+        const err = await page.$eval(
+          '.msg.assistant:last-child .step',
+          (e) => (e as HTMLElement).dataset.status,
+        );
+        if (err !== 'error') throw new Error(`step status is "${err}", expected error`);
+        if (!/didn't work/i.test((await page.textContent('.msg.assistant:last-child .msg-text')) ?? ''))
+          throw new Error('the reply does not explain the failure');
+
+        await ask(page, 'tell me about event #13');
+        const title = await page.$eval('.msg.assistant:last-child .view-title', (e) => e.textContent);
+        if (title !== 'Event details') throw new Error(`card is titled "${title}", not "Event details"`);
+        const f = await viewFrame(page, '.hero h1');
+        if (await f.$('.search'))
+          throw new Error('the events board (search box) is showing inside the detail card');
+        return 'error -> no card; detail -> "Event details" with hero';
+      },
+    );
+
+    await check(
+      'chat: "cancel my registration for the garba night" cancels it; organizer can create an event',
+      async () => {
+        await switchTo(page, 'student');
+        await ask(page, 'cancel my registration for the garba night');
+        const steps = await page.$$eval('.msg.assistant:last-child .step', (l) =>
+          l.map((e) => `${(e as HTMLElement).dataset.tool}:${(e as HTMLElement).dataset.status}`),
+        );
+        if (steps.join() !== 'search_events:ok,cancel_registration:ok')
+          throw new Error(`steps: ${steps.join()}`);
+        if (!/cancelled/i.test((await page.textContent('.msg.assistant:last-child .msg-text')) ?? ''))
+          throw new Error('reply does not say it was cancelled');
+
+        await switchTo(page, 'organizer');
+        const day = engine === 'chromium' ? '29 Dec' : '30 Dec'; // both engines share one database
+        await ask(
+          page,
+          `create a tech event called Palette Test on ${day} at 3pm at the Main Auditorium, capacity 50`,
+        );
+        const made = await page.$$eval('.msg.assistant:last-child .step', (l) =>
+          l.map((e) => `${(e as HTMLElement).dataset.tool}:${(e as HTMLElement).dataset.status}`),
+        );
+        if (made.join() !== 'create_event:ok') throw new Error(`steps: ${made.join()}`);
+        await ask(page, 'create an event Needs More');
+        const asked = (await page.textContent('.msg.assistant:last-child .msg-text')) ?? '';
+        if (!/still need/i.test(asked))
+          throw new Error(`did not ask for the missing fields: ${asked.slice(0, 80)}`);
+        await switchTo(page, 'student');
+        return 'cancel ok; create ok; missing fields asked';
+      },
+    );
+
+    await check('palette: "garba" lists only things about garba (no loose letter matches)', async () => {
+      await page.keyboard.press('ControlOrMeta+KeyK');
+      await page.keyboard.type('garba');
+      await page.waitForTimeout(200);
+      const items = await page.$$eval('#palette-list [role=option]', (o) =>
+        o.map((x) => x.textContent ?? ''),
+      );
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#palette:not([open])', { state: 'attached' });
+      if (!items.length) throw new Error('nothing matched "garba"');
+      const stray = items.filter((t) => !/garba/i.test(t));
+      if (stray.length) throw new Error(`unrelated matches: ${stray.join(' | ')}`);
+      return `${items.length} match`;
+    });
+
+    await check(
+      'settings: the System / Light / Dark control is a single row and switches the theme',
+      async () => {
+        await page.click('.rail-item[data-nav="settings"]');
+        await page.waitForSelector('#settings[open]');
+        const ys = await page.$$eval('.segmented label', (l) =>
+          l.map((x) => Math.round(x.getBoundingClientRect().y)),
+        );
+        if (ys.length !== 3 || new Set(ys).size !== 1) throw new Error(`labels are on rows ${ys.join(',')}`);
+        await page.click('.segmented label:has-text("Dark")');
+        await page.waitForFunction(() => document.documentElement.dataset.scheme === 'dark', null, {
+          timeout: 3000,
+        });
+        await page.click('.segmented label:has-text("Light")');
+        await page.waitForFunction(() => document.documentElement.dataset.scheme === 'light', null, {
+          timeout: 3000,
+        });
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#settings:not([open])', { state: 'attached' });
+        return 'one row';
+      },
+    );
+
     await check('every user connects with their own key', async () => {
       for (const u of users) {
         await page.selectOption('#role', String(u.id));
@@ -434,6 +530,13 @@ async function run(type: BrowserType): Promise<void> {
       const sheet = await p.$eval('#inspector', (e) => Math.round(e.getBoundingClientRect().width));
       if (sheet < 380) throw new Error(`sheet is ${sheet}px wide`);
       await p.keyboard.press('Escape');
+      await p.click('.rail-item[data-nav="settings"]');
+      await p.waitForSelector('#settings[open]');
+      const rows = await p.$$eval(
+        '.segmented label',
+        (l) => new Set(l.map((x) => Math.round(x.getBoundingClientRect().y))).size,
+      );
+      if (rows !== 1) throw new Error('theme control wraps onto several rows on a phone');
       await c.close();
       return `tabs at y=${m.railTop}/${m.h}, sheet ${sheet}px`;
     });

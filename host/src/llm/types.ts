@@ -22,7 +22,7 @@ export interface LlmRequest {
   history: Turn[];
   tools: ToolSpec[];
   /** Context the mock provider uses (the real model gets it via the system prompt). */
-  context: { role: string; userName: string; today: string };
+  context: { role: string; userName: string; today: string; tz?: string };
 }
 
 export interface LlmResponse {

@@ -8,7 +8,7 @@ import type { CallToolResult } from '@modelcontextprotocol/client';
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { button, el, icon, transition } from './dom.js';
 import { LoggedTransport } from './inspector.js';
-import { api, state, VIEW_TITLES, type Step } from './state.js';
+import { api, state, viewTitle, type Step } from './state.js';
 import { effectiveTheme, hostStyles } from './theme.js';
 
 const START_TIMEOUT_MS = 15_000;
@@ -27,7 +27,7 @@ export function exitFullscreen(): boolean {
 
 export function mountView(container: HTMLElement, step: Step, hooks: ViewHooks): HTMLElement {
   const uri = step.uiResourceUri!;
-  const title = VIEW_TITLES[uri] ?? 'App view';
+  const title = viewTitle(uri, step.tool);
   const card = el('section', 'view-card');
   card.setAttribute('aria-label', title);
   const full = button('icon-btn sm view-full', `Open ${title} full screen`, icon('maximize', 16));
@@ -115,7 +115,7 @@ async function load(
   const uri = step.uiResourceUri!;
   const skel = skeleton();
   const frame = el('iframe', 'view-frame');
-  frame.title = `${VIEW_TITLES[uri] ?? step.tool} (MCP App view)`;
+  frame.title = `${viewTitle(uri, step.tool)} (MCP App view)`;
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
   body.classList.add('loading');
   body.append(skel, frame);

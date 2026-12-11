@@ -68,7 +68,7 @@ export async function runTurn(
       system: systemPrompt(conn, ctx.today, ctx.tz),
       history: session.history,
       tools,
-      context: { role: conn.role, userName: conn.user.name, today: ctx.today },
+      context: { role: conn.role, userName: conn.user.name, today: ctx.today, tz: ctx.tz },
     });
     if (!res.calls?.length) {
       const reply = res.text?.trim() || '(no answer)';
