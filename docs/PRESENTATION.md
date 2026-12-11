@@ -17,8 +17,8 @@
 
 ## 5-minute live demo script
 
-**Setup** (before the talk): `npm run seed && npm run build && npm run start:host`, then open
-http://localhost:5173 with the inspector open. Use the mock LLM unless a Gemini key has been tested.
+**Setup** (before the talk): `npm run dev:all` (seeds, builds and starts everything), then open
+http://127.0.0.1:5173 with the inspector open. Use the mock LLM unless a Gemini key has been tested.
 
 | Time | Who | Click or type | Expected result | Say |
 |---|---|---|---|---|

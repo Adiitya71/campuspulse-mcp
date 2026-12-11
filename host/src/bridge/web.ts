@@ -25,7 +25,9 @@ interface Config {
   users: User[];
   llm: string;
   transport: string;
+  mcpTarget: string;
   sandboxOrigin: string;
+  build: string;
 }
 interface LogEntry {
   seq?: number;
@@ -38,6 +40,10 @@ interface LogEntry {
   ms?: number;
   message: unknown;
 }
+
+// Tell the inline boot check (index.html) that the app script is running.
+(window as unknown as { __cpBooted?: boolean }).__cpBooted = true;
+document.querySelector('.boot-banner')?.remove();
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -100,6 +106,8 @@ const VIEW_TITLES: Record<string, string> = {
 
 const state = {
   sessionId: '',
+  /** Inspector label of this page's MCP connection, e.g. "student #4" (matches mcpClient.ts). */
+  label: '',
   role: 'student' as Role,
   user: null as User | null,
   cfg: null as Config | null,
@@ -111,13 +119,28 @@ const state = {
   bridges: new Set<AppBridge>(),
 };
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(
-    path,
-    body === undefined
-      ? {}
-      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
-  );
+/** JSON call to the host backend, with a timeout so nothing can hang forever. */
+async function api<T>(path: string, body?: unknown, timeoutMs = 30_000): Promise<T> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      signal: ctl.signal,
+      ...(body === undefined
+        ? {}
+        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+  } catch (err) {
+    throw new Error(
+      ctl.signal.aborted
+        ? `The host did not answer ${path} within ${timeoutMs / 1000}s`
+        : `Cannot reach the host (${(err as Error).message})`,
+      { cause: err },
+    );
+  } finally {
+    clearTimeout(timer);
+  }
   let data: T & { error?: string };
   try {
     data = (await res.json()) as T & { error?: string };
@@ -127,6 +150,25 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
   return data;
 }
+
+// ---------------- connection error banner ----------------
+let retryAction: (() => void) | null = null;
+function showConnError(title: string, reason: string, retry: () => void): void {
+  setStatus('error', 'Disconnected');
+  $('conn-error-title').textContent = title;
+  $('conn-error-reason').textContent = reason;
+  $('conn-error').hidden = false;
+  retryAction = retry;
+}
+function hideConnError(): void {
+  $('conn-error').hidden = true;
+  retryAction = null;
+}
+$('conn-retry').addEventListener('click', () => {
+  const r = retryAction;
+  hideConnError();
+  r?.();
+});
 
 const initials = (name: string) =>
   name
@@ -147,6 +189,8 @@ const log = $<HTMLOListElement>('log');
 const logCount = $('log-count');
 let logTotal = 0;
 function logEntry(e: LogEntry): void {
+  // The SSE stream carries every connection on the host; show only this page's user and its own bridge.
+  if (e.transport !== 'postMessage' && e.role !== state.label) return;
   const isNotif = e.kind === 'notification';
   const li = el('li', `k-${e.kind}`);
   li.dataset.transport = e.transport;
@@ -172,7 +216,19 @@ function logEntry(e: LogEntry): void {
   log.append(li);
   if (log.childElementCount > 600) log.firstElementChild?.remove();
   logCount.textContent = String(++logTotal);
+  updateLogEmpty();
   if (atBottom) log.scrollTop = log.scrollHeight;
+}
+/** Empty state for the inspector: nothing yet, or everything hidden by the filters. */
+function updateLogEmpty(): void {
+  const total = log.childElementCount;
+  const visible = log.querySelectorAll('li:not([hidden])').length;
+  const box = $('log-empty');
+  box.hidden = visible > 0;
+  box.querySelector('strong')!.textContent = total ? 'All messages are filtered out' : 'No messages yet';
+  box.querySelector('span')!.textContent = total
+    ? `${total} message(s) are hidden by the Bridge/Notifications filters above.`
+    : 'Send a message and every MCP request and response will appear here.';
 }
 function applyFilter(li: HTMLElement, isNotif = li.dataset.kind === 'notification'): void {
   const showBridge = $<HTMLInputElement>('show-bridge').checked;
@@ -180,14 +236,16 @@ function applyFilter(li: HTMLElement, isNotif = li.dataset.kind === 'notificatio
   li.hidden = (!showBridge && li.dataset.transport === 'postMessage') || (!showNotifs && isNotif);
 }
 ['show-bridge', 'show-notifs'].forEach((id) =>
-  $(id).addEventListener('change', () =>
-    log.querySelectorAll('li').forEach((li) => applyFilter(li as HTMLElement)),
-  ),
+  $(id).addEventListener('change', () => {
+    log.querySelectorAll('li').forEach((li) => applyFilter(li as HTMLElement));
+    updateLogEmpty();
+  }),
 );
 $('clear-inspector').addEventListener('click', () => {
   log.textContent = '';
   logTotal = 0;
   logCount.textContent = '0';
+  updateLogEmpty();
 });
 function setInspector(open: boolean): void {
   document.querySelector('.layout')!.classList.toggle('no-inspector', !open);
@@ -198,7 +256,13 @@ $('toggle-inspector').addEventListener('click', () =>
   setInspector($('toggle-inspector').getAttribute('aria-pressed') !== 'true'),
 );
 $('close-inspector').addEventListener('click', () => setInspector(false));
-new EventSource('/api/inspector').onmessage = (m) => logEntry(JSON.parse(m.data as string) as LogEntry);
+const events = new EventSource('/api/inspector');
+events.onmessage = (m) => logEntry(JSON.parse(m.data as string) as LogEntry);
+/** Resolves once the inspector stream is open (max 2 s), so the first `initialize` is not missed. */
+const inspectorReady = new Promise<void>((resolve) => {
+  events.addEventListener('open', () => resolve(), { once: true });
+  setTimeout(resolve, 2000);
+});
 
 /** Wraps the iframe PostMessageTransport so bridge traffic also shows in the inspector. */
 class LoggedTransport implements Transport {
@@ -322,7 +386,9 @@ async function mountView(container: HTMLElement, step: Step): Promise<void> {
       void bridge.sendToolInput({ arguments: step.args });
       void bridge.sendToolResult(step.result);
     });
+    // Sandbox origin comes from the host config; https only if this page itself is https.
     const sandbox = new URL('/sandbox.html', state.cfg!.sandboxOrigin);
+    if (location.protocol === 'https:') sandbox.protocol = 'https:';
     sandbox.searchParams.set('host', location.origin);
     await bridge.connect(
       new LoggedTransport(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!)),
@@ -444,13 +510,19 @@ async function send(text: string): Promise<void> {
   }
 }
 
-$<HTMLFormElement>('composer').addEventListener('submit', (e) => {
-  e.preventDefault();
+function submitInput(): void {
   const t = input.value;
   if (!t.trim() || state.busy) return;
   input.value = '';
   void send(t);
+}
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    submitInput();
+  }
 });
+sendBtn.addEventListener('click', submitInput);
 
 function renderSuggestions(): void {
   const box = $('suggestions');
@@ -499,22 +571,39 @@ function renderWelcome(user: User): void {
 
 async function startSession(userId: number): Promise<void> {
   const user = state.cfg!.users.find((u) => u.id === userId) ?? state.cfg!.users[0]!;
-  setStatus('connecting', 'Connecting…');
-  const s = await api<{ sessionId: string; role: Role; user: { name: string; id: number } }>('/api/session', {
-    userId: user.id,
-  });
+  const sel = $<HTMLSelectElement>('role');
+  sel.value = String(user.id);
+  sel.disabled = true;
+  state.label = `${user.role} #${user.id}`;
+  const av = $('avatar');
+  av.textContent = initials(user.name);
+  av.dataset.role = user.role;
+  const who = $('who');
+  who.textContent = user.role;
+  who.dataset.role = user.role;
+  setStatus('connecting', `Connecting as ${user.name}…`);
+  hideConnError();
+  let s: { sessionId: string; role: Role; user: { name: string; id: number }; tools: number };
+  try {
+    s = await api('/api/session', { userId: user.id }, 25_000);
+  } catch (err) {
+    sel.disabled = false;
+    state.sessionId = '';
+    showConnError(
+      `Could not connect as ${user.name}`,
+      (err as Error).message,
+      () => void startSession(user.id),
+    );
+    return;
+  } finally {
+    sel.disabled = false;
+  }
   state.sessionId = s.sessionId;
   state.role = s.role;
   state.user = user;
   localStorage.setItem('cp-user', String(user.id));
   $<HTMLSelectElement>('role').value = String(user.id);
-  const who = $('who');
-  who.textContent = s.role;
-  who.dataset.role = s.role;
   who.title = `${s.user.name} (user #${s.user.id})`;
-  const av = $('avatar');
-  av.textContent = initials(user.name);
-  av.dataset.role = s.role;
   state.bridges.forEach((b) => void b.teardownResource({}).catch(() => undefined));
   state.bridges.clear();
   messages.textContent = '';
@@ -528,7 +617,8 @@ async function startSession(userId: number): Promise<void> {
   state.started = true;
   renderWelcome(user);
   renderSuggestions();
-  setStatus('ok', `LLM: ${state.cfg!.llm} · MCP: ${state.cfg!.transport}`);
+  setStatus('ok', `Connected · ${s.tools} tools · LLM ${state.cfg!.llm} · MCP ${state.cfg!.transport}`);
+  $('meta').title = `MCP server: ${state.cfg!.mcpTarget}`;
 }
 
 function applyTheme(): void {
@@ -563,38 +653,31 @@ function fillUsers(users: User[]): void {
   sel.disabled = false;
 }
 
-function showStartupError(err: Error): void {
-  setStatus('error', 'Host unavailable');
-  messages.textContent = '';
-  const li = el('li', 'startup-error');
-  const retry = el('button', 'btn', 'Retry') as HTMLButtonElement;
-  retry.type = 'button';
-  retry.addEventListener('click', () => location.reload());
-  li.append(
-    el('h2', '', 'Could not connect to the CampusPulse host'),
-    el(
-      'p',
-      '',
-      `${err.message}. Check that \`npm run start:host\` is running and the database is seeded (\`npm run seed\`).`,
-    ),
-    retry,
-  );
-  messages.append(li);
-}
-
 async function main(): Promise<void> {
   applyTheme();
   setInspector(localStorage.getItem('cp-inspector') !== '0');
-  state.cfg = await api<Config>('/api/config');
-  if (!state.cfg.users.length) throw new Error('No seeded users');
+  setStatus('connecting', 'Loading…');
+  try {
+    state.cfg = await api<Config>('/api/config', undefined, 10_000);
+    if (!state.cfg.users.length)
+      throw new Error('No seeded users. Run `npm run seed`, then restart the host');
+  } catch (err) {
+    const sel = $<HTMLSelectElement>('role');
+    sel.textContent = '';
+    sel.append(el('option', '', 'Unavailable'));
+    showConnError('Could not load CampusPulse', (err as Error).message, () => void main());
+    return;
+  }
   fillUsers(state.cfg.users);
-  const sel = $<HTMLSelectElement>('role');
-  sel.addEventListener('change', () => {
-    void startSession(Number(sel.value)).catch((e: unknown) => showStartupError(e as Error));
-  });
+  await inspectorReady;
   const saved = Number(localStorage.getItem('cp-user'));
   const first = state.cfg.users.find((u) => u.role === 'student') ?? state.cfg.users[0]!;
   await startSession(state.cfg.users.some((u) => u.id === saved) ? saved : first.id);
   input.focus();
 }
-void main().catch((err: unknown) => showStartupError(err as Error));
+
+$<HTMLSelectElement>('role').addEventListener('change', (e) => {
+  const v = Number((e.target as HTMLSelectElement).value);
+  if (v) void startSession(v);
+});
+void main();

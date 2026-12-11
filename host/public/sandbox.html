@@ -33,8 +33,10 @@
        */
       (function () {
         'use strict';
+        // Injected by the host server from config.ts (hostOrigins); never hardcoded here.
+        var ALLOWED = JSON.parse('__ALLOWED_HOST_ORIGINS__');
         var hostOrigin = new URLSearchParams(location.search).get('host');
-        if (!hostOrigin || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(hostOrigin)) {
+        if (!hostOrigin || ALLOWED.indexOf(hostOrigin) === -1) {
           document.body.textContent = 'Sandbox proxy: missing or untrusted host origin.';
           return;
         }

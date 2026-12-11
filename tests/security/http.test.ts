@@ -70,6 +70,11 @@ describe('authentication', () => {
     expect(r.body.status).toBe('ok');
     expect(Object.keys(r.body).sort()).toEqual(['server', 'status']);
   });
+  it('plain-http server sends no HSTS and no upgrade-insecure-requests (Safari https-upgrade bug)', async () => {
+    const r = await request(base).get('/healthz');
+    expect(r.headers['strict-transport-security']).toBeUndefined();
+    expect(r.headers['content-security-policy']).not.toMatch(/upgrade-insecure-requests/);
+  });
   it('/healthz answers for any Host (platform probes) while /mcp still enforces the Host allow-list', async () => {
     const probe = await request(base).get('/healthz').set('Host', 'internal-probe.local');
     expect(probe.status).toBe(200);

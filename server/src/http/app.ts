@@ -29,7 +29,14 @@ export function createHttpApp(deps: AppDeps): Express {
   app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
 
   app.use(
-    helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }),
+    helmet({
+      contentSecurityPolicy: {
+        directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], upgradeInsecureRequests: null },
+      },
+      // HSTS only when served over TLS behind a proxy (TRUST_PROXY=1, as in DEPLOY.md). On plain-http
+      // local development it is meaningless and must not encourage browsers to pin localhost to https.
+      strictTransportSecurity: process.env.TRUST_PROXY === '1',
+    }),
   );
   // Liveness probe for Docker/Render/Fly. Placed before the Host check on purpose: platform probes and the
   // image HEALTHCHECK call it via 127.0.0.1 or an internal hostname, and it returns no data worth rebinding for.

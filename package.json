@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "CampusPulse: a weather-aware campus event manager built as an MCP app (server + UI resources + LLM host).",
   "scripts": {
+    "dev:all": "tsx scripts/dev-all.ts",
     "dev": "tsx watch server/src/index.http.ts",
     "build": "npm run build:ui && npm run build:host && npm run typecheck",
     "build:ui": "tsx scripts/build-ui.ts",
@@ -22,6 +23,7 @@
     "start:host": "tsx host/src/server.ts",
     "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/e2e-browser.ts",
     "test:ui": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/e2e-ui.ts",
+    "diagnose": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/diagnose-host.ts",
     "test:report": "tsx scripts/test-report.ts"
   },
   "author": "",

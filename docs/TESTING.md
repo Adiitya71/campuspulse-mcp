@@ -6,14 +6,14 @@ Owner: Member 4 (Host, LLM and Testing). Security tests are co-owned by Member 3
 
 | Command | What it runs | Last result (2026-12-11, Node 26.14, macOS) |
 |---|---|---|
-| `npm test` | All vitest suites: unit, integration, security, UI | **103/103 passed** |
+| `npm test` | All vitest suites: unit, integration, security, UI | **104/104 passed** |
 | `npm run test:unit` | Pure logic: weather client, scheduling, policy, keys, errors, host LLM loop, mock date phrases | 41 passed |
 | `npm run test:integration` | Every tool, resource and prompt through a real MCP `Client` (in-memory transport), plus UI rendering | 39 passed |
-| `npm run test:security` | HTTP auth, RBAC, hardening, injection, secrets | 23 passed |
+| `npm run test:security` | HTTP auth, RBAC, hardening, injection, secrets, no HSTS/upgrade on http | 24 passed |
 | `npm run smoke` | Starts the real host with the **mock LLM** over **stdio**, then again over **Streamable HTTP**, and runs a scripted conversation | **21/21 checks, SMOKE: PASS** |
 | `npm run test:e2e` | Headless Chromium (Playwright): real host page, double-iframe sandbox, Register clicked inside the view, role switch, theme | **9/9 steps, E2E: PASS** |
-| `npm run test:ui` | Host UI in **Chromium and WebKit** at 1280×800: stylesheet applied, 23 users in 3 groups, "show tech events this week" renders the board, colour-coded inspector, dark theme, user switch reconnects, zero failed requests. Saves `docs/screenshots/ui-*.png` | **14/14 checks (7 per engine), UI CHECK: PASS** |
-| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 103/103 |
+| `npm run test:ui` | Host UI in **Chromium and WebKit** at 1280×800 against the MCP server over Streamable HTTP (README setup): page is http with no upgrade/HSTS headers and `no-store`; stylesheet served as `text/css` and applied; status reaches "Connected" and the inspector starts with `initialize`; 23 users in 3 groups; "show tech events this week" renders the board; tool chip; Register inside the view; colour-coded inspector; dark theme; inspector filters, clear, close and reopen; all 5 suggestion chips; Send button; **all 23 users** reconnect with their own key; all 4 welcome cards; zero navigations, console errors or failed requests; MCP-down banner + Retry; boot banner when `app.js` is blocked. Saves `docs/screenshots/ui-{chromium,webkit}-{a..d}.png` and `ui-error-state.png` | **32/32 checks (16 per engine), UI CHECK: PASS** |
+| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 104/104 |
 
 The full per-test listing from the last real run is in [TEST_RESULTS.md](TEST_RESULTS.md). Regenerate it before the demo.
 
@@ -92,6 +92,10 @@ All of these were found by the tests above during development.
 | 10 | Deployment review (M7) | `/healthz` was mounted *after* the Host-header check. With `ALLOWED_HOSTS=<public hostname>`, the Docker `HEALTHCHECK` (127.0.0.1) and platform probes would get 403, so the container would be marked unhealthy | `/healthz` moved before the Host check. It returns no data, so DNS rebinding is not a concern for it. `/mcp` keeps the check | http.test.ts "/healthz answers for any Host … while /mcp still enforces the Host allow-list" |
 | 11 | Repository review (M7) | Tests pass `DATABASE_PATH=':memory:'` through `loadConfig`, which `path.resolve()`d it into real `:memory:` files in the project root (they had been committed) | `loadConfig` keeps `:memory:` as is; the files were removed and are ignored | full suite leaves no `:memory:*` files |
 | 12 | **User report (screenshot)** | In Safari the host page was unstyled and the user dropdown empty. helmet's default CSP `upgrade-insecure-requests` (+ HSTS) made WebKit rewrite `/styles.css`, `/app.js` and `/api/*` to `https://localhost`, where nothing listens. Chromium exempts localhost, so the Chromium-only e2e passed | Host disables `upgradeInsecureRequests` and HSTS (plain-HTTP local app); the MCP server's own hardening is unchanged | `npm run test:ui` runs in WebKit too and fails on any failed request, missing stylesheet or empty dropdown |
+| 13 | **User report 2** (Safari: unstyled, stuck on "Connecting…", form opens `https://localhost:5173/?`) | Browser-side https upgrade of `localhost` (stale host process with the old header, or a Safari HSTS entry from another dev server; see DECISIONS.md D21). Made worse by: a `<form>` composer that submits natively when the script fails, no client timeouts, no error UI, and URLs on `localhost` | Local URLs default to `http://127.0.0.1` (from `host/src/config.ts`); no `<form>`; CSP `form-action 'none'`; `no-store` page and build-stamped assets; API timeouts; red connection banner with Retry; CSP-hashed boot banner; `dev:all` refuses busy ports; MCP server sends HSTS only behind TLS | test:ui (boot banner, MCP-down banner, headers, no navigation); http.test.ts "plain-http server sends no HSTS…" |
+| 14 | test:ui (new) | Every `ui://` view failed: Prettier changed the sandbox placeholder's quotes, so the origin allow-list was never injected (`JSON.parse` error in the proxy) | Quote-agnostic replace; the host refuses to start if the placeholder is missing | test:ui "renders the events board card" |
+| 15 | test:ui screenshot review | The inspector on a fresh page replayed the last 100 messages of *other* sessions and users | No replay; each page shows only its user's connection plus its own bridge; it waits for the stream before connecting | test:ui "inspector starts with initialize" |
+| 16 | test:ui screenshot review | The inspector was blank (no entries, no empty state) when all entries were hidden by the filters | JS-managed empty state: "No messages yet" vs "All messages are filtered out" | test:ui "inspector controls" |
 
 ## 4. MCP Inspector click-through (manual)
 

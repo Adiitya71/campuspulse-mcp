@@ -12,10 +12,10 @@ MCP has three roles:
 
 ```mermaid
 flowchart TB
-  subgraph Browser["Browser (http://localhost:5173)"]
+  subgraph Browser["Browser (http://127.0.0.1:5173)"]
     Chat["Chat UI + role switcher<br/>host/public/index.html"]
     Insp["Inspector panel<br/>(SSE from /api/inspector)"]
-    subgraph Proxy["Sandbox proxy iframe: other origin :5174<br/>host/public/sandbox.html"]
+    subgraph Proxy["Sandbox proxy iframe: other origin 127.0.0.1:5174<br/>host/public/sandbox.html"]
       View["ui:// view, inner iframe<br/>srcdoc + sandbox=allow-scripts<br/>(opaque origin)"]
     end
     Bridge["AppBridge<br/>host/src/bridge/web.ts"]

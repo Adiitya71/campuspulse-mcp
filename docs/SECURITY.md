@@ -183,7 +183,7 @@ the MCP server is an **OAuth 2.1 resource server**:
 
 - API keys do not expire and are rotated only by re-seeding. There is no per-key revocation endpoint.
 - The rate limiter keeps its state in memory. Multiple replicas would need a shared store such as Redis.
-- The host web app has no login: whoever can reach `localhost:5173` can switch roles. It is a demo
+- The host web app has no login: whoever can reach `127.0.0.1:5173` can switch roles. It is a demo
   host; the MCP server is where security is enforced.
 - The sandbox proxy relies on browser iframe isolation. The demo uses `localhost` ports as separate
   origins; production should serve the proxy from a separate domain.

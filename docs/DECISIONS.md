@@ -193,3 +193,46 @@ installs run no unreviewed scripts.
 This is the same code path as development (D7). The image is a multi-stage build: dependencies and view
 bundles are built in the first stage, and the runtime stage has production dependencies only and runs as
 the `node` user. `SEED_ON_START=1` seeds an empty volume on first start.
+
+## D21. Host UI "unstyled, stuck on Connecting…, opens https://localhost" (Safari): root causes and fixes
+
+**Diagnosis method.** I started the stack exactly as the README says (`npm run start:http` +
+`MCP_TRANSPORT=http npm run start:host`) and probed it with `npm run diagnose` (Playwright, Chromium
+and WebKit). The probe records every response with its headers, every failed or pending request,
+every console message and every navigation.
+
+**Verified facts:**
+- The first version of the host sent helmet's default CSP, which contains `upgrade-insecure-requests`,
+  plus an HSTS header. In WebKit, this made `/styles.css`, `/app.js` and `/api/*` load from
+  `https://localhost:5173`, where nothing listens, and fail with TLS errors. That was reproduced, and it
+  explains the first screenshot.
+- After the first fix, the server sent neither header. **Clean** Chromium and WebKit profiles then
+  loaded everything over http (0 failed or pending requests).
+- The user's later report shows the **new** HTML ("Loading users…" is new markup), yet the CSS and
+  script did not apply, and submitting the composer navigated to `https://localhost:5173/?`. So the
+  browser was still upgrading `localhost`, from state outside this repository.
+
+**Not verifiable from here:** I could not inspect the user's Safari profile. Reading its HSTS store
+was denied, which is correct, since it is outside the project. HSTS received over plain http is
+ignored by both engines; I tested this with a persistent profile. The two remaining explanations,
+both consistent with every symptom:
+1. **A stale host process.** `tsx` does not reload code. A host started before the fix keeps sending
+   the old `upgrade-insecure-requests` header, while `express.static` serves the *new* files from disk.
+   The result is new HTML whose assets and form submits are upgraded to https.
+2. **A Safari HSTS entry for `localhost`.** Another local dev server that ran over https (for example
+   an Angular `ng serve --ssl`) can leave one. It applies to every port.
+
+**Root causes and fixes, per problem:**
+
+| | Root cause | Fix |
+|---|---|---|
+| **A** Stuck on "Connecting…" / "Loading users…" | `app.js` never ran: it was fetched over https and failed. Nothing reported that, and the UI had no timeouts. A broken MCP connection was also only logged on the server. | `/api/session` now connects with the user's key **before** answering and returns the reason on failure (15 s timeout). Every API call has a client timeout. A red banner shows the reason and a Retry button. An inline, CSP-hashed boot check shows a banner if `styles.css` or `app.js` fails to load or never starts. |
+| **B** Unstyled page | `styles.css` was fetched over https and failed. The serving itself was always correct (`text/css`, linked from `/styles.css`). | No upgrade or HSTS headers. `Cache-Control: no-store` on the page. Asset URLs are stamped with a build id (`/styles.css?v=…`), so a cached page can never be paired with new assets. |
+| **C** Clicking opens `https://localhost:5173/?` | The composer was a `<form>`. With the script not running, Enter or Send submitted it natively as `GET /?`, and that navigation was upgraded to https. | No `<form>` (Enter and Send are handled in code). CSP `form-action 'none'`. **Local URLs default to `http://127.0.0.1`**: browsers never apply HSTS or automatic https upgrades to IP addresses. All origins come from `hostOrigins()` in `host/src/config.ts` (`PUBLIC_URL`, `SANDBOX_URL`, `HOST_BIND`, ports). https is used only when those are https, or when the page itself is https. The MCP server sends HSTS only with `TRUST_PROXY=1` (TLS in production). `npm run dev:all` refuses to start while an old process holds a port. |
+
+**Found by the new browser test while fixing this:**
+- Prettier had rewritten the sandbox placeholder's quotes, so every view failed to load. The replace is
+  now quote-agnostic and fails fast if the placeholder is missing.
+- The inspector replayed other sessions' traffic, and it was blank when every entry was filtered out.
+
+See bugs 12–16 in [TESTING.md](TESTING.md).
