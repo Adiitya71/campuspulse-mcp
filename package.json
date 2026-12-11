@@ -4,7 +4,7 @@
   "description": "CampusPulse: a weather-aware campus event manager built as an MCP app (server + UI resources + LLM host).",
   "scripts": {
     "dev": "tsx watch server/src/index.http.ts",
-    "build": "npm run build:ui && npm run typecheck",
+    "build": "npm run build:ui && npm run build:host && npm run typecheck",
     "build:ui": "tsx scripts/build-ui.ts",
     "build:host": "vite build --config host/vite.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -19,7 +19,8 @@
     "inspect": "bash scripts/inspect.sh",
     "start:stdio": "tsx server/src/index.stdio.ts",
     "start:http": "tsx server/src/index.http.ts",
-    "start:host": "tsx host/src/server.ts"
+    "start:host": "tsx host/src/server.ts",
+    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/e2e-browser.ts"
   },
   "author": "",
   "license": "MIT",
@@ -41,6 +42,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
     "@types/better-sqlite3": "9.6.0",
     "@types/cors": "2.8.19",
     "@types/express": "5.0.6",

@@ -158,3 +158,14 @@ describe('end-to-end over HTTP', () => {
     await c.close();
   });
 });
+
+describe('authorization precedes validation', () => {
+  it('a hidden tool called with invalid arguments still returns FORBIDDEN (no schema leak)', async () => {
+    const c = await httpClient(keyOf('student'));
+    const r = await c.callTool({ name: 'create_event', arguments: { title: 'x' } });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/^FORBIDDEN/);
+    expect(text(r)).not.toMatch(/validation|title|category/i);
+    await c.close();
+  });
+});

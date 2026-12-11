@@ -62,7 +62,7 @@ export const OFF_HOURS_PENALTY = 5;
  *   − rain% × 0.6         (outdoor venues only)
  *   − 10                  (outdoor, no forecast for that day)
  *   − 5                   (starts before 10:00 or ends after 19:00 local)
- * Ties are broken by the earlier start.
+ * Ties are broken by the earlier start. Returned suggestions never overlap each other.
  */
 export function rankSlots(input: RankSlotsInput): RankedSlot[] {
   const {
@@ -93,7 +93,7 @@ export function rankSlots(input: RankSlotsInput): RankedSlot[] {
         } else {
           const p = Math.round(rain * RAIN_WEIGHT);
           score -= p;
-          reasons.push(`rain ${rain}% (-${p})`);
+          reasons.push(p === 0 ? `rain ${rain}% (dry)` : `rain ${rain}% (-${p})`);
         }
       }
       const startH = localHour(starts_at, input.timezone);
@@ -114,6 +114,7 @@ export function rankSlots(input: RankSlotsInput): RankedSlot[] {
     const d = localDate(c.starts_at, input.timezone);
     const n = perDay.get(d) ?? 0;
     if (n >= perDayLimit) continue;
+    if (out.some((o) => overlaps(o, c))) continue; // suggestions are distinct alternatives
     perDay.set(d, n + 1);
     out.push(c);
     if (out.length >= limit) break;

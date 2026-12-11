@@ -58,9 +58,14 @@ describe('rankSlots', () => {
     expect(slots.every((s) => s.starts_at >= zonedToUtc('2026-12-21', 15 * 60, TZ))).toBe(true);
   });
 
+  it('never returns overlapping suggestions', () => {
+    const slots = rankSlots({ ...base, outdoor: false, rainByDay: null, limit: 10, perDayLimit: 10 });
+    for (const a of slots) for (const b of slots) if (a !== b) expect(overlaps(a, b)).toBe(false);
+  });
+
   it('respects the daily window and duration', () => {
     const slots = rankSlots({ ...base, outdoor: false, rainByDay: null, dayStartMinutes: 18 * 60, dayEndMinutes: 21 * 60, durationMinutes: 180, limit: 10 });
-    expect(slots).toHaveLength(3);
+    expect(slots).toHaveLength(3); // one 18:00-21:00 slot per day
     expect(slots.every((s) => localHour(s.starts_at, TZ) === 18)).toBe(true);
   });
 });

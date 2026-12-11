@@ -11,5 +11,6 @@ coverage/
 .keys.local.json
 data/*.db
 data/*.db-*
+data/smoke*
 .DS_Store
 playwright-report/

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CampusPulse: MCP host</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">◉</span> CampusPulse <span class="sub">MCP host</span></div>
+    <div class="controls">
+      <label>Acting as
+        <select id="role" aria-label="Role"></select>
+      </label>
+      <span id="who" class="pill"></span>
+      <span id="meta" class="pill muted"></span>
+      <button id="theme" type="button" aria-label="Toggle dark mode">◐ Theme</button>
+      <button id="toggle-inspector" type="button" aria-pressed="true">Inspector</button>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="chat" aria-label="Chat">
+      <ol id="messages" class="messages" aria-live="polite"></ol>
+      <div id="suggestions" class="suggestions" aria-label="Example prompts"></div>
+      <form id="composer" class="composer">
+        <input id="input" type="text" autocomplete="off" maxlength="2000" placeholder="Ask about campus events…" aria-label="Message">
+        <button id="send" type="submit" class="primary">Send</button>
+      </form>
+    </section>
+    <aside id="inspector" class="inspector" aria-label="Protocol inspector">
+      <div class="inspector-head">
+        <strong>Protocol inspector</strong>
+        <span class="muted small">JSON-RPC between host client and MCP server, plus the iframe bridge</span>
+        <div class="row">
+          <label class="small"><input type="checkbox" id="show-bridge" checked> bridge</label>
+          <label class="small"><input type="checkbox" id="show-notifs"> notifications</label>
+          <button id="clear-inspector" type="button" class="small-btn">Clear</button>
+        </div>
+      </div>
+      <ol id="log" class="log"></ol>
+    </aside>
+  </main>
+</body>
+</html>

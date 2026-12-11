@@ -155,7 +155,9 @@ function renderCalendar(m: Model): void {
 function render(m: Model): void {
   page = 0;
   title.textContent = m.heading;
-  status.set(m.blocks.some((b) => b.kind === 'conflict') ? 'error' : 'ok', m.note ?? '');
+  const conflict = m.blocks.some((b) => b.kind === 'conflict');
+  const created = m.blocks.some((b) => b.kind === 'created');
+  status.set(conflict ? 'error' : created ? 'ok' : 'info', m.note ?? '');
   renderCalendar(m);
   clear(list);
   if (m.slots.length) {

@@ -62,8 +62,8 @@ function barChart(rows: Row[]): SVGElement {
       s('rect', { class: 'track', x: labelW, y: y + 4, width: barW, height: 12, rx: 4 }),
       s('rect', { class: 'bar', x: labelW, y: y + 4, width: w, height: 12, rx: 4 }),
       s('text', { class: 'sub', x: labelW + barW + 8, y: y + 14 }, `${r.registered}/${r.capacity}`),
-      s('text', { class: st.cls, x: labelW + barW + 64, y: y + 14 }, st.icon),
-      s('text', { class: 'sub', x: labelW + barW + 76, y: y + 14 }, pct(r.fill_rate)),
+      s('text', { class: st.cls, x: labelW + barW + 62, y: y + 14 }, st.icon),
+      s('text', { class: 'sub', x: labelW + barW + 80, y: y + 14 }, pct(r.fill_rate)),
     );
     const lines = [r.title, `${r.registered} of ${r.capacity} registered (${pct(r.fill_rate)})`, `${st.icon} ${st.label}`, `${r.category} · by ${r.organizer}`];
     g.addEventListener('mousemove', (e) => showTip(e as MouseEvent, lines));

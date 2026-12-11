@@ -45,12 +45,19 @@ export interface ToolDefinition<I extends z.ZodObject, O extends z.ZodObject> {
  * Validation itself is still done by the SDK through the Standard Schema interface,
  * and the JSON Schema shown in `tools/list` is the unchanged zod-generated one.
  */
-function withAuditOnInvalid<I extends z.ZodObject>(schema: I, onInvalid: (value: unknown, msg: string) => void): I {
+function withAuditOnInvalid<I extends z.ZodObject>(
+  schema: I,
+  allowed: boolean,
+  onInvalid: (value: unknown, msg: string) => void,
+): I {
   const std = schema['~standard'];
   const wrapped: StandardSchemaWithJSON = {
     '~standard': {
       ...std,
       validate: (value: unknown) => {
+        // Authorization before validation: a caller who may not use the tool gets FORBIDDEN
+        // from the handler, never schema details of a tool hidden from them.
+        if (!allowed) return { value: {} };
         const result = std.validate(value);
         const check = (r: Awaited<typeof result>) => {
           if (r.issues?.length) onInvalid(value, r.issues.map((i) => i.message).join('; '));
@@ -77,7 +84,7 @@ export function registerTool<I extends z.ZodObject, O extends z.ZodObject>(
   const audit = (args: unknown, outcome: string, requestId: string) =>
     writeAudit(deps.repos, { userId: principal.userId, tool: def.name, args, outcome, requestId, ts: deps.now() });
 
-  const inputSchema = withAuditOnInvalid(def.input, (value, msg) => {
+  const inputSchema = withAuditOnInvalid(def.input, canUseTool(principal.role, def.name), (value, msg) => {
     const requestId = randomUUID();
     audit(value, 'error:VALIDATION', requestId);
     logger.info('tool input rejected', { requestId, tool: def.name, userId: principal.userId, issues: msg });
