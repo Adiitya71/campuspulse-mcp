@@ -3,3 +3,7 @@ ui/dist
 host/public/app.js
 data
 package-lock.json
+# Docs are hand-formatted (wide tables); TEST_RESULTS.md is generated
+*.md
+host/public/app.js.map
+docs/screenshots

@@ -1,81 +1,116 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<title>CampusPulse sandbox proxy</title>
-<style>html,body{margin:0;padding:0;height:100%;background:transparent}iframe{border:0;width:100%;height:100%;display:block}</style>
-</head>
-<body>
-<script>
-/*
- * Sandbox proxy (outer iframe), served from a DIFFERENT origin than the host app.
- * Double-iframe pattern from the MCP Apps spec:
- *   host page  <-postMessage->  this proxy  <-postMessage->  inner iframe (the ui:// view)
- * 1. Announce readiness: ui/notifications/sandbox-proxy-ready
- * 2. Receive ui/notifications/sandbox-resource-ready {html, sandbox, csp}
- * 3. Render the view in an inner iframe (srcdoc, sandbox WITHOUT allow-same-origin => opaque origin)
- *    with the resource's CSP injected as a <meta> tag.
- * 4. Relay all other JSON-RPC messages in both directions, checking sources/origins.
- */
-(function () {
-  'use strict';
-  var hostOrigin = new URLSearchParams(location.search).get('host');
-  if (!hostOrigin || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(hostOrigin)) {
-    document.body.textContent = 'Sandbox proxy: missing or untrusted host origin.';
-    return;
-  }
-  var inner = null;
-  var DOMAIN = /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i;
+  <head>
+    <meta charset="utf-8" />
+    <title>CampusPulse sandbox proxy</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: transparent;
+      }
+      iframe {
+        border: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      /*
+       * Sandbox proxy (outer iframe), served from a DIFFERENT origin than the host app.
+       * Double-iframe pattern from the MCP Apps spec:
+       *   host page  <-postMessage->  this proxy  <-postMessage->  inner iframe (the ui:// view)
+       * 1. Announce readiness: ui/notifications/sandbox-proxy-ready
+       * 2. Receive ui/notifications/sandbox-resource-ready {html, sandbox, csp}
+       * 3. Render the view in an inner iframe (srcdoc, sandbox WITHOUT allow-same-origin => opaque origin)
+       *    with the resource's CSP injected as a <meta> tag.
+       * 4. Relay all other JSON-RPC messages in both directions, checking sources/origins.
+       */
+      (function () {
+        'use strict';
+        var hostOrigin = new URLSearchParams(location.search).get('host');
+        if (!hostOrigin || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(hostOrigin)) {
+          document.body.textContent = 'Sandbox proxy: missing or untrusted host origin.';
+          return;
+        }
+        var inner = null;
+        var DOMAIN = /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i;
 
-  function list(xs) {
-    return (Array.isArray(xs) ? xs : []).filter(function (d) { return typeof d === 'string' && DOMAIN.test(d); }).join(' ');
-  }
-  function cspFor(csp) {
-    csp = csp || {};
-    var res = list(csp.resourceDomains);
-    return [
-      "default-src 'none'",
-      "script-src 'unsafe-inline' " + res,
-      "style-src 'unsafe-inline' " + res,
-      'img-src data: ' + res,
-      'font-src data: ' + res,
-      'media-src ' + (res || "'none'"),
-      'connect-src ' + (list(csp.connectDomains) || "'none'"),
-      'frame-src ' + (list(csp.frameDomains) || "'none'"),
-      'base-uri ' + (list(csp.baseUriDomains) || "'none'"),
-      "form-action 'none'"
-    ].join('; ');
-  }
-  function withCsp(html, csp) {
-    var meta = '<meta http-equiv="Content-Security-Policy" content="' + cspFor(csp).replace(/"/g, '&quot;') + '">';
-    var m = /<head[^>]*>/i.exec(html);
-    return m ? html.slice(0, m.index + m[0].length) + meta + html.slice(m.index + m[0].length) : meta + html;
-  }
-  function render(params) {
-    if (inner) inner.remove();
-    // Never let the view share an origin with this proxy.
-    var tokens = String((params && params.sandbox) || 'allow-scripts').split(/\s+/).filter(function (t) {
-      return ['allow-scripts', 'allow-forms', 'allow-popups', 'allow-popups-to-escape-sandbox'].indexOf(t) !== -1;
-    });
-    if (tokens.indexOf('allow-scripts') === -1) tokens.push('allow-scripts');
-    inner = document.createElement('iframe');
-    inner.setAttribute('sandbox', tokens.join(' '));
-    inner.setAttribute('title', 'CampusPulse view');
-    inner.srcdoc = withCsp(String(params.html || ''), params.csp);
-    document.body.appendChild(inner);
-  }
-  window.addEventListener('message', function (ev) {
-    var msg = ev.data;
-    if (ev.source === window.parent) {
-      if (ev.origin !== hostOrigin) return; // only our host may drive the proxy
-      if (msg && msg.method === 'ui/notifications/sandbox-resource-ready') { render(msg.params || {}); return; }
-      if (inner && inner.contentWindow) inner.contentWindow.postMessage(msg, '*'); // inner origin is opaque ("null")
-    } else if (inner && ev.source === inner.contentWindow) {
-      window.parent.postMessage(msg, hostOrigin);
-    }
-  });
-  window.parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready', params: {} }, hostOrigin);
-})();
-</script>
-</body>
+        function list(xs) {
+          return (Array.isArray(xs) ? xs : [])
+            .filter(function (d) {
+              return typeof d === 'string' && DOMAIN.test(d);
+            })
+            .join(' ');
+        }
+        function cspFor(csp) {
+          csp = csp || {};
+          var res = list(csp.resourceDomains);
+          return [
+            "default-src 'none'",
+            "script-src 'unsafe-inline' " + res,
+            "style-src 'unsafe-inline' " + res,
+            'img-src data: ' + res,
+            'font-src data: ' + res,
+            'media-src ' + (res || "'none'"),
+            'connect-src ' + (list(csp.connectDomains) || "'none'"),
+            'frame-src ' + (list(csp.frameDomains) || "'none'"),
+            'base-uri ' + (list(csp.baseUriDomains) || "'none'"),
+            "form-action 'none'",
+          ].join('; ');
+        }
+        function withCsp(html, csp) {
+          var meta =
+            '<meta http-equiv="Content-Security-Policy" content="' +
+            cspFor(csp).replace(/"/g, '&quot;') +
+            '">';
+          var m = /<head[^>]*>/i.exec(html);
+          return m
+            ? html.slice(0, m.index + m[0].length) + meta + html.slice(m.index + m[0].length)
+            : meta + html;
+        }
+        function render(params) {
+          if (inner) inner.remove();
+          // Never let the view share an origin with this proxy.
+          var tokens = String((params && params.sandbox) || 'allow-scripts')
+            .split(/\s+/)
+            .filter(function (t) {
+              return (
+                ['allow-scripts', 'allow-forms', 'allow-popups', 'allow-popups-to-escape-sandbox'].indexOf(
+                  t,
+                ) !== -1
+              );
+            });
+          if (tokens.indexOf('allow-scripts') === -1) tokens.push('allow-scripts');
+          inner = document.createElement('iframe');
+          inner.setAttribute('sandbox', tokens.join(' '));
+          inner.setAttribute('title', 'CampusPulse view');
+          inner.srcdoc = withCsp(String(params.html || ''), params.csp);
+          document.body.appendChild(inner);
+        }
+        window.addEventListener('message', function (ev) {
+          var msg = ev.data;
+          if (ev.source === window.parent) {
+            if (ev.origin !== hostOrigin) return; // only our host may drive the proxy
+            if (msg && msg.method === 'ui/notifications/sandbox-resource-ready') {
+              render(msg.params || {});
+              return;
+            }
+            if (inner && inner.contentWindow) inner.contentWindow.postMessage(msg, '*'); // inner origin is opaque ("null")
+          } else if (inner && ev.source === inner.contentWindow) {
+            window.parent.postMessage(msg, hostOrigin);
+          }
+        });
+        window.parent.postMessage(
+          { jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready', params: {} },
+          hostOrigin,
+        );
+      })();
+    </script>
+  </body>
 </html>

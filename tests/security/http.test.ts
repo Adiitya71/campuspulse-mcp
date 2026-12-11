@@ -21,7 +21,11 @@ const keyOf = (role: 'student' | 'organizer' | 'admin') => env.keys.find((k) => 
 
 async function httpClient(key: string): Promise<Client> {
   const c = new Client({ name: 'sec-test', version: '1.0.0' });
-  await c.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${key}` } } }));
+  await c.connect(
+    new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${key}` } },
+    }),
+  );
   return c;
 }
 
@@ -43,7 +47,13 @@ describe('authentication', () => {
     expect(r.headers['www-authenticate']).toMatch(/^Bearer/);
   });
   it('wrong key -> 401 with the same body', async () => {
-    for (const auth of [`Bearer ${keyOf('student')}x`, 'Bearer cp_live_notarealkey', 'Basic dXNlcjpwYXNz', `Bearer ${keyOf('student')} extra`, 'Bearer ']) {
+    for (const auth of [
+      `Bearer ${keyOf('student')}x`,
+      'Bearer cp_live_notarealkey',
+      'Basic dXNlcjpwYXNz',
+      `Bearer ${keyOf('student')} extra`,
+      'Bearer ',
+    ]) {
       const r = await request(base).post('/mcp').set(MCP_HEADERS).set('Authorization', auth).send(INIT);
       expect(r.status, auth).toBe(401);
       expect(r.body).toEqual({ error: 'unauthorized' });
@@ -63,7 +73,12 @@ describe('authentication', () => {
   it('/healthz answers for any Host (platform probes) while /mcp still enforces the Host allow-list', async () => {
     const probe = await request(base).get('/healthz').set('Host', 'internal-probe.local');
     expect(probe.status).toBe(200);
-    const mcp = await request(base).post('/mcp').set(MCP_HEADERS).set('Host', 'internal-probe.local').set('Authorization', `Bearer ${keyOf('student')}`).send(INIT);
+    const mcp = await request(base)
+      .post('/mcp')
+      .set(MCP_HEADERS)
+      .set('Host', 'internal-probe.local')
+      .set('Authorization', `Bearer ${keyOf('student')}`)
+      .send(INIT);
     expect(mcp.status).toBe(403);
   });
 });
@@ -72,7 +87,11 @@ describe('access control over HTTP', () => {
   it('tools/list differs by role', async () => {
     const s = await httpClient(keyOf('student'));
     const o = await httpClient(keyOf('organizer'));
-    expect((await s.listTools()).tools.map((t) => t.name)).toEqual(['search_events', 'get_event_details', 'register_for_event']);
+    expect((await s.listTools()).tools.map((t) => t.name)).toEqual([
+      'search_events',
+      'get_event_details',
+      'register_for_event',
+    ]);
     expect((await o.listTools()).tools).toHaveLength(6);
     await s.close();
     await o.close();
@@ -81,7 +100,14 @@ describe('access control over HTTP', () => {
     const c = await httpClient(keyOf('student'));
     const r = await c.callTool({
       name: 'create_event',
-      arguments: { title: 'Sneaky', category: 'tech', venue_id: 1, starts_at: '2026-12-20T10:00:00+05:30', duration_minutes: 60, capacity: 10 },
+      arguments: {
+        title: 'Sneaky',
+        category: 'tech',
+        venue_id: 1,
+        starts_at: '2026-12-20T10:00:00+05:30',
+        duration_minutes: 60,
+        capacity: 10,
+      },
     });
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/^FORBIDDEN/);
@@ -100,20 +126,38 @@ describe('access control over HTTP', () => {
   it('student cannot read the audit log or organizer prompts', async () => {
     const c = await httpClient(keyOf('student'));
     await expect(c.readResource({ uri: 'campus://audit/recent' })).rejects.toThrow(/FORBIDDEN/);
-    await expect(c.getPrompt({ name: 'plan_event', arguments: { topic: 'abc', expected_size: '10', preferred_dates: 'x' } })).rejects.toThrow();
+    await expect(
+      c.getPrompt({
+        name: 'plan_event',
+        arguments: { topic: 'abc', expected_size: '10', preferred_dates: 'x' },
+      }),
+    ).rejects.toThrow();
     await c.close();
   });
 });
 
 describe('transport hardening', () => {
   it('rejects a foreign Host header (DNS rebinding)', async () => {
-    const r = await request(base).post('/mcp').set(MCP_HEADERS).set('Host', 'evil.example.com').set('Authorization', `Bearer ${keyOf('student')}`).send(INIT);
+    const r = await request(base)
+      .post('/mcp')
+      .set(MCP_HEADERS)
+      .set('Host', 'evil.example.com')
+      .set('Authorization', `Bearer ${keyOf('student')}`)
+      .send(INIT);
     expect(r.status).toBe(403);
   });
   it('rejects a foreign Origin and allows a configured one (CORS)', async () => {
-    const bad = await request(base).post('/mcp').set(MCP_HEADERS).set('Origin', 'https://evil.example.com').set('Authorization', `Bearer ${keyOf('student')}`).send(INIT);
+    const bad = await request(base)
+      .post('/mcp')
+      .set(MCP_HEADERS)
+      .set('Origin', 'https://evil.example.com')
+      .set('Authorization', `Bearer ${keyOf('student')}`)
+      .send(INIT);
     expect(bad.status).toBe(403);
-    const pre = await request(base).options('/mcp').set('Origin', 'http://localhost:5173').set('Access-Control-Request-Method', 'POST');
+    const pre = await request(base)
+      .options('/mcp')
+      .set('Origin', 'http://localhost:5173')
+      .set('Access-Control-Request-Method', 'POST');
     expect(pre.status).toBe(204);
     expect(pre.headers['access-control-allow-origin']).toBe('http://localhost:5173');
   });
@@ -125,15 +169,33 @@ describe('transport hardening', () => {
   });
   it('rejects bodies over 64 KB with 413 and malformed JSON with 400', async () => {
     const big = { ...INIT, params: { ...INIT.params, pad: 'x'.repeat(70_000) } };
-    const r = await request(base).post('/mcp').set(MCP_HEADERS).set('Authorization', `Bearer ${keyOf('student')}`).send(big);
+    const r = await request(base)
+      .post('/mcp')
+      .set(MCP_HEADERS)
+      .set('Authorization', `Bearer ${keyOf('student')}`)
+      .send(big);
     expect(r.status).toBe(413);
-    const bad = await request(base).post('/mcp').set(MCP_HEADERS).set('Authorization', `Bearer ${keyOf('student')}`).send('{"jsonrpc":');
+    const bad = await request(base)
+      .post('/mcp')
+      .set(MCP_HEADERS)
+      .set('Authorization', `Bearer ${keyOf('student')}`)
+      .send('{"jsonrpc":');
     expect(bad.status).toBe(400);
     expect(JSON.stringify(bad.body)).not.toMatch(/at .*\.js/);
   });
   it('rejects oversized tool arguments via schema limits', async () => {
     const c = await httpClient(keyOf('organizer'));
-    const r = await c.callTool({ name: 'create_event', arguments: { title: 'x'.repeat(5000), category: 'tech', venue_id: 1, starts_at: '2026-12-20T10:00:00+05:30', duration_minutes: 60, capacity: 10 } });
+    const r = await c.callTool({
+      name: 'create_event',
+      arguments: {
+        title: 'x'.repeat(5000),
+        category: 'tech',
+        venue_id: 1,
+        starts_at: '2026-12-20T10:00:00+05:30',
+        duration_minutes: 60,
+        capacity: 10,
+      },
+    });
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/validation/i);
     await c.close();
@@ -145,12 +207,26 @@ describe('transport hardening', () => {
     const key = lenv.keys[5]!.api_key;
     const codes: number[] = [];
     for (let i = 0; i < 5; i++) {
-      codes.push((await request(app).post('/mcp').set(MCP_HEADERS).set('Host', '127.0.0.1').set('Authorization', `Bearer ${key}`).send(INIT)).status);
+      codes.push(
+        (
+          await request(app)
+            .post('/mcp')
+            .set(MCP_HEADERS)
+            .set('Host', '127.0.0.1')
+            .set('Authorization', `Bearer ${key}`)
+            .send(INIT)
+        ).status,
+      );
     }
     expect(codes.slice(0, 3).every((c) => c === 200)).toBe(true);
     expect(codes.slice(3)).toEqual([429, 429]);
     // a different key has its own budget
-    const other = await request(app).post('/mcp').set(MCP_HEADERS).set('Host', '127.0.0.1').set('Authorization', `Bearer ${lenv.keys[6]!.api_key}`).send(INIT);
+    const other = await request(app)
+      .post('/mcp')
+      .set(MCP_HEADERS)
+      .set('Host', '127.0.0.1')
+      .set('Authorization', `Bearer ${lenv.keys[6]!.api_key}`)
+      .send(INIT);
     expect(other.status).toBe(200);
   });
 });
@@ -158,7 +234,9 @@ describe('transport hardening', () => {
 describe('end-to-end over HTTP', () => {
   it('student can search and register through the remote transport', async () => {
     const c = await httpClient(keyOf('student'));
-    const s = structured<{ events: Array<{ id: number; seats_left: number }> }>(await c.callTool({ name: 'search_events', arguments: { page_size: 20 } }));
+    const s = structured<{ events: Array<{ id: number; seats_left: number }> }>(
+      await c.callTool({ name: 'search_events', arguments: { page_size: 20 } }),
+    );
     const ev = s.events.find((e) => e.seats_left > 0)!;
     const r = await c.callTool({ name: 'register_for_event', arguments: { event_id: ev.id } });
     expect(r.isError).toBeFalsy();

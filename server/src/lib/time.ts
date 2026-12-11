@@ -19,7 +19,11 @@ function fmt(tz: string): Intl.DateTimeFormat {
 }
 
 function parts(d: Date, tz: string) {
-  const p = Object.fromEntries(fmt(tz).formatToParts(d).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(
+    fmt(tz)
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
   return { y: +p.year!, m: +p.month!, d: +p.day!, h: +p.hour!, min: +p.minute! };
 }
 

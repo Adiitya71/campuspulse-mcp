@@ -8,7 +8,12 @@ import type { HostConfig } from './config.js';
 import { inspector } from './inspector.js';
 
 export type Role = 'student' | 'organizer' | 'admin';
-export interface DemoUser { id: number; name: string; role: Role; api_key: string }
+export interface DemoUser {
+  id: number;
+  name: string;
+  role: Role;
+  api_key: string;
+}
 
 /** Demo personas: the first seeded user of each role (keys from .keys.local.json, never sent to the browser). */
 export function loadDemoUsers(file = path.resolve('.keys.local.json')): Record<Role, DemoUser> {
@@ -31,7 +36,11 @@ class InspectingTransport implements Transport {
   onclose?: () => void;
   onerror?: (e: Error) => void;
   private readonly started = new Map<string | number, number>();
-  constructor(private readonly inner: Transport, private readonly role: Role, private readonly kind: 'stdio' | 'http') {
+  constructor(
+    private readonly inner: Transport,
+    private readonly role: Role,
+    private readonly kind: 'stdio' | 'http',
+  ) {
     inner.onmessage = (m, extra) => {
       this.log('in', m);
       this.onmessage?.(m, extra);
@@ -57,7 +66,13 @@ class InspectingTransport implements Transport {
   }
   private log(dir: 'in' | 'out', m: JSONRPCMessage) {
     const msg = m as { id?: string | number; method?: string; error?: unknown; result?: unknown };
-    const kind = msg.method ? (msg.id !== undefined ? 'request' : 'notification') : msg.error ? 'error' : 'response';
+    const kind = msg.method
+      ? msg.id !== undefined
+        ? 'request'
+        : 'notification'
+      : msg.error
+        ? 'error'
+        : 'response';
     let ms: number | undefined;
     if (kind === 'request' && msg.id !== undefined) this.started.set(`${dir}:${msg.id}`, performance.now());
     if ((kind === 'response' || kind === 'error') && msg.id !== undefined) {
@@ -97,7 +112,10 @@ export interface RoleConnection {
  */
 export class McpConnections {
   private readonly conns = new Map<Role, Promise<RoleConnection>>();
-  constructor(private readonly cfg: HostConfig, private readonly users: Record<Role, DemoUser>) {}
+  constructor(
+    private readonly cfg: HostConfig,
+    private readonly users: Record<Role, DemoUser>,
+  ) {}
 
   get(role: Role): Promise<RoleConnection> {
     let c = this.conns.get(role);
@@ -118,11 +136,17 @@ export class McpConnections {
     const user = this.users[role];
     const inner: Transport =
       this.cfg.MCP_TRANSPORT === 'http'
-        ? new StreamableHTTPClientTransport(new URL(this.cfg.MCP_URL), { requestInit: { headers: { Authorization: `Bearer ${user.api_key}` } } })
+        ? new StreamableHTTPClientTransport(new URL(this.cfg.MCP_URL), {
+            requestInit: { headers: { Authorization: `Bearer ${user.api_key}` } },
+          })
         : new StdioClientTransport({
             command: process.execPath,
             args: ['--import', 'tsx', path.resolve('server/src/index.stdio.ts')],
-            env: { ...(process.env as Record<string, string>), CAMPUSPULSE_API_KEY: user.api_key, LOG_LEVEL: 'warn' },
+            env: {
+              ...(process.env as Record<string, string>),
+              CAMPUSPULSE_API_KEY: user.api_key,
+              LOG_LEVEL: 'warn',
+            },
             stderr: 'inherit',
           });
     const client = new Client({ name: 'campuspulse-host', version: '1.0.0' });
@@ -137,8 +161,10 @@ export class McpConnections {
       callTool: async (name, args) => (await client.callTool({ name, arguments: args })) as CallToolResult,
       readUi: async (uri) => {
         const r = await client.readResource({ uri });
-        const item = r.contents[0] as { text?: string; mimeType?: string; _meta?: Record<string, unknown> } | undefined;
-        if (!item?.text || !item.mimeType?.startsWith('text/html')) throw new Error('Not an HTML UI resource');
+        const item = r.contents[0] as
+          { text?: string; mimeType?: string; _meta?: Record<string, unknown> } | undefined;
+        if (!item?.text || !item.mimeType?.startsWith('text/html'))
+          throw new Error('Not an HTML UI resource');
         return { html: item.text, meta: item._meta };
       },
       uiFor: async (toolName) => {

@@ -11,7 +11,10 @@ const deps = bootstrap();
 const { host, port } = deps.config.http;
 const app = createHttpApp(deps);
 const server = app.listen(port, host, () => {
-  logger.info('campuspulse HTTP server listening', { url: `http://${host}:${port}/mcp`, health: `http://${host}:${port}/healthz` });
+  logger.info('campuspulse HTTP server listening', {
+    url: `http://${host}:${port}/mcp`,
+    health: `http://${host}:${port}/healthz`,
+  });
 });
 const shutdown = () => server.close(() => process.exit(0));
 process.on('SIGINT', shutdown);

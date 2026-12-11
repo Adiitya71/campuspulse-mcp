@@ -1,4 +1,9 @@
-import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiHostContext } from '@modelcontextprotocol/ext-apps';
+import {
+  App,
+  applyDocumentTheme,
+  applyHostStyleVariables,
+  type McpUiHostContext,
+} from '@modelcontextprotocol/ext-apps';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 
 export type { CallToolResult };
@@ -27,7 +32,8 @@ export function startView(name: string, handlers: ViewHandlers): App {
   app.ontoolresult = (result) => handlers.onResult(result);
   app.onhostcontextchanged = (ctx) => applyContext(ctx);
   app.onteardown = async () => ({});
-  if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+  if (window.matchMedia?.('(prefers-color-scheme: dark)').matches)
+    document.documentElement.dataset.theme = 'dark';
   app
     .connect()
     .then(() => applyContext(app.getHostContext()))
@@ -36,10 +42,13 @@ export function startView(name: string, handlers: ViewHandlers): App {
 }
 
 /** Extracts `{code, message}` from an isError tool result. */
-export function toolError(r: CallToolResult): { code: string; message: string; details: Record<string, unknown> } | null {
+export function toolError(
+  r: CallToolResult,
+): { code: string; message: string; details: Record<string, unknown> } | null {
   if (!r.isError) return null;
   const err = (r.structuredContent as { error?: Record<string, unknown> } | undefined)?.error;
   const text = r.content?.find((c) => c.type === 'text');
-  const message = (err?.message as string | undefined) ?? (text && 'text' in text ? text.text : 'Unknown error');
+  const message =
+    (err?.message as string | undefined) ?? (text && 'text' in text ? text.text : 'Unknown error');
   return { code: (err?.code as string | undefined) ?? 'ERROR', message, details: err ?? {} };
 }

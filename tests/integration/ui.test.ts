@@ -46,7 +46,11 @@ describe('tool <-> UI linking over MCP', () => {
     const c = await open(env, 'admin');
     for (const v of VIEWS) {
       const r = await c.readResource({ uri: `ui://campuspulse/${v}.html` });
-      const item = r.contents[0] as { mimeType: string; text: string; _meta?: { ui?: { csp?: Record<string, unknown[]> } } };
+      const item = r.contents[0] as {
+        mimeType: string;
+        text: string;
+        _meta?: { ui?: { csp?: Record<string, unknown[]> } };
+      };
       expect(item.mimeType).toBe('text/html;profile=mcp-app');
       expect(item.text).toContain('<!doctype html>');
       expect(item.text).toBe(fs.readFileSync(path.join(UI_DIST, `${v}.html`), 'utf8'));
@@ -105,7 +109,10 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     const c = await open(env, 20);
     const view = await mountView('events', c);
     mounted.push(view);
-    const result = (await c.callTool({ name: 'search_events', arguments: { page_size: 50 } })) as CallToolResult;
+    const result = (await c.callTool({
+      name: 'search_events',
+      arguments: { page_size: 50 },
+    })) as CallToolResult;
     await view.sendToolResult(result);
     const cards = await view.waitFor(() => {
       const list = view.doc.querySelectorAll('article.card');
@@ -130,12 +137,17 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     expect(fullBtn.textContent).toBe('Event full');
 
     // Register from inside the view: App.callServerTool -> AppBridge -> MCP client -> server.
-    const open_ = findEvent(env, (e) => e.registered < e.capacity && !env.deps.repos.isRegistered(e.id, student.userId));
+    const open_ = findEvent(
+      env,
+      (e) => e.registered < e.capacity && !env.deps.repos.isRegistered(e.id, student.userId),
+    );
     const btn = view.doc.querySelector(`article[data-event-id="${open_.id}"] button`) as HTMLButtonElement;
     btn.click();
     await view.waitFor(() => btn.textContent === 'Registered ✓');
     expect(env.deps.repos.isRegistered(open_.id, student.userId)).toBe(true);
-    expect(view.doc.querySelector(`article[data-event-id="${open_.id}"] .card-msg`)!.textContent).toMatch(/registered/i);
+    expect(view.doc.querySelector(`article[data-event-id="${open_.id}"] .card-msg`)!.textContent).toMatch(
+      /registered/i,
+    );
 
     // Search from the view re-queries the server.
     const search = view.doc.querySelector('input[type=search]') as HTMLInputElement;
@@ -153,7 +165,11 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     const c = await open(env, 'student');
     const view = await mountView('events', c);
     mounted.push(view);
-    await view.sendToolResult({ isError: true, content: [{ type: 'text', text: 'VALIDATION: bad' }], structuredContent: { error: { code: 'VALIDATION', message: 'bad input' } } });
+    await view.sendToolResult({
+      isError: true,
+      content: [{ type: 'text', text: 'VALIDATION: bad' }],
+      structuredContent: { error: { code: 'VALIDATION', message: 'bad input' } },
+    });
     await view.waitFor(() => view.doc.querySelector('.status-error')?.textContent === 'bad input');
   });
 
@@ -163,7 +179,15 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     const view = await mountView('schedule', c, 'dark');
     mounted.push(view);
     const today = localDate(NOW, TZ);
-    const r = (await c.callTool({ name: 'suggest_best_slot', arguments: { venue_id: 7, duration_minutes: 120, date_from: addDays(today, 1), date_to: addDays(today, 5) } })) as CallToolResult;
+    const r = (await c.callTool({
+      name: 'suggest_best_slot',
+      arguments: {
+        venue_id: 7,
+        duration_minutes: 120,
+        date_from: addDays(today, 1),
+        date_to: addDays(today, 5),
+      },
+    })) as CallToolResult;
     await view.sendToolResult(r);
     const slots = await view.waitFor(() => {
       const s = view.doc.querySelectorAll('.block.slot');
@@ -184,7 +208,14 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     const existing = findEvent(env, (e) => e.starts_at > addDays(localDate(NOW, TZ), 2));
     const r = (await c.callTool({
       name: 'create_event',
-      arguments: { title: 'Clash test', category: 'tech', venue_id: existing.venue_id, starts_at: existing.starts_at, duration_minutes: 60, capacity: 10 },
+      arguments: {
+        title: 'Clash test',
+        category: 'tech',
+        venue_id: existing.venue_id,
+        starts_at: existing.starts_at,
+        duration_minutes: 60,
+        capacity: 10,
+      },
     })) as CallToolResult;
     expect(r.isError).toBe(true);
     await view.sendToolResult(r);

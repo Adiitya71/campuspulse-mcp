@@ -24,7 +24,10 @@ class JsdomParentTransport implements Transport {
   onmessage?: (m: JSONRPCMessage) => void;
   onclose?: () => void;
   onerror?: (e: Error) => void;
-  constructor(private readonly win: JSDOM['window'], private readonly fakeParent: object) {}
+  constructor(
+    private readonly win: JSDOM['window'],
+    private readonly fakeParent: object,
+  ) {}
   async start() {}
   async send(message: JSONRPCMessage) {
     const ev = new this.win.MessageEvent('message', { data: structuredClone(message) });
@@ -47,7 +50,11 @@ export interface MountedView {
 }
 
 /** Loads a built view into jsdom and connects it to a real AppBridge backed by `client`. */
-export async function mountView(view: (typeof VIEWS)[number], client: Client | null, theme: 'light' | 'dark' = 'light'): Promise<MountedView> {
+export async function mountView(
+  view: (typeof VIEWS)[number],
+  client: Client | null,
+  theme: 'light' | 'dark' = 'light',
+): Promise<MountedView> {
   // jsdom does not execute <script type="module">; the single-file bundle has no imports,
   // so loading it as a classic script is equivalent (verified: no import/export/import.meta).
   // Module scripts are deferred, so the classic script is moved to the end of <body> to keep that timing.
@@ -62,7 +69,8 @@ export async function mountView(view: (typeof VIEWS)[number], client: Client | n
   vc.on('error', (e) => errors.push(String(e)));
   const ref: { transport?: JsdomParentTransport } = {};
   const fakeParent = {
-    postMessage: (data: JSONRPCMessage) => queueMicrotask(() => ref.transport?.onmessage?.(structuredClone(data))),
+    postMessage: (data: JSONRPCMessage) =>
+      queueMicrotask(() => ref.transport?.onmessage?.(structuredClone(data))),
   };
   const dom = new JSDOM(html, {
     runScripts: 'dangerously',
@@ -70,17 +78,26 @@ export async function mountView(view: (typeof VIEWS)[number], client: Client | n
     virtualConsole: vc,
     beforeParse(win) {
       Object.defineProperty(win, 'parent', { value: fakeParent });
-      (win as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+      (win as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
     },
   });
   const transport = new JsdomParentTransport(dom.window, fakeParent);
   ref.transport = transport;
-  const bridge = new AppBridge(client, { name: 'test-host', version: '1.0.0' }, { serverTools: {}, openLinks: {} }, { hostContext: { theme } });
+  const bridge = new AppBridge(
+    client,
+    { name: 'test-host', version: '1.0.0' },
+    { serverTools: {}, openLinks: {} },
+    { hostContext: { theme } },
+  );
   const initialized = new Promise<void>((resolve) => bridge.addEventListener('initialized', () => resolve()));
   await bridge.connect(transport);
   await initialized;
 
-  const waitFor = async <T,>(fn: () => T | null | undefined | false, ms = 4000): Promise<T> => {
+  const waitFor = async <T>(fn: () => T | null | undefined | false, ms = 4000): Promise<T> => {
     const start = Date.now();
     for (;;) {
       const v = fn();

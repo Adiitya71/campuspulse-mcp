@@ -2,7 +2,8 @@ import { ProtocolError, ProtocolErrorCode, type CallToolResult } from '@modelcon
 import { logger } from './logger.js';
 
 /** Machine-readable error codes surfaced to clients (never stack traces or SQL). */
-export type ErrorCode = 'VALIDATION' | 'AUTH' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'UPSTREAM' | 'INTERNAL';
+export type ErrorCode =
+  'VALIDATION' | 'AUTH' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'UPSTREAM' | 'INTERNAL';
 
 /** Base class for every expected error. `message` is safe to show to users and LLMs. */
 export class AppError extends Error {
@@ -66,7 +67,9 @@ export function toToolError(err: unknown, requestId: string): CallToolResult {
   return {
     isError: true,
     content: [{ type: 'text', text: `${appErr.code}: ${appErr.message}` }],
-    structuredContent: { error: { code: appErr.code, message: appErr.message, requestId, ...appErr.details } },
+    structuredContent: {
+      error: { code: appErr.code, message: appErr.message, requestId, ...appErr.details },
+    },
   };
 }
 
@@ -91,8 +94,12 @@ export function toProtocolError(err: unknown, requestId: string): ProtocolError 
     requestId,
     error: err instanceof Error ? { name: err.name, message: err.message, stack: err.stack } : String(err),
   });
-  return new ProtocolError(ProtocolErrorCode.InternalError, `Internal server error (request id ${requestId}).`, {
-    code: 'INTERNAL',
-    requestId,
-  });
+  return new ProtocolError(
+    ProtocolErrorCode.InternalError,
+    `Internal server error (request id ${requestId}).`,
+    {
+      code: 'INTERNAL',
+      requestId,
+    },
+  );
 }

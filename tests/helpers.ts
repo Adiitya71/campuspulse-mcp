@@ -46,7 +46,9 @@ export function fakeFetch(mode: 'ok' | 'down' | 'http500' | 'garbage' | 'slow' =
     if (mode === 'garbage') return Response.json({ hello: 'world' });
     if (mode === 'slow') {
       return new Promise<Response>((_, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'TimeoutError' })));
+        init?.signal?.addEventListener('abort', () =>
+          reject(Object.assign(new Error('aborted'), { name: 'TimeoutError' })),
+        );
       });
     }
     return Response.json(fakeForecastBody());
@@ -101,11 +103,27 @@ export async function connect(env: TestEnv, who: Principal['role'] | number): Pr
 }
 
 export const text = (r: unknown) => ((r as CallToolResult).content[0] as { text: string }).text;
-export const structured = <T = Record<string, unknown>>(r: unknown) => (r as CallToolResult).structuredContent as T;
+export const structured = <T = Record<string, unknown>>(r: unknown) =>
+  (r as CallToolResult).structuredContent as T;
 
 /** Upcoming event ids by property, from the seeded DB. */
-export function findEvent(env: TestEnv, pred: (e: { id: number; outdoor: number; capacity: number; registered: number; organizer_id: number; starts_at: string; venue_id: number }) => boolean) {
-  const rows = env.deps.repos.searchEvents({ from: env.deps.now().toISOString(), limit: 500, offset: 0 }).rows;
+export function findEvent(
+  env: TestEnv,
+  pred: (e: {
+    id: number;
+    outdoor: number;
+    capacity: number;
+    registered: number;
+    organizer_id: number;
+    starts_at: string;
+    venue_id: number;
+  }) => boolean,
+) {
+  const rows = env.deps.repos.searchEvents({
+    from: env.deps.now().toISOString(),
+    limit: 500,
+    offset: 0,
+  }).rows;
   const e = rows.find(pred);
   if (!e) throw new Error('no matching event in seed');
   return e;

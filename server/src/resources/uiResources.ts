@@ -51,10 +51,19 @@ export function registerUiResources(server: McpServer, _deps: unknown, principal
       server,
       v.name,
       v.uri,
-      { title: v.title, description: `CampusPulse ${v.title} (MCP App)`, mimeType: RESOURCE_MIME_TYPE, _meta: UI_META },
+      {
+        title: v.title,
+        description: `CampusPulse ${v.title} (MCP App)`,
+        mimeType: RESOURCE_MIME_TYPE,
+        _meta: UI_META,
+      },
       async () => {
         if (!canReadResource(principal.role, v.name)) throw toProtocolError(new ForbiddenError(), 'ui');
-        return { contents: [{ uri: v.uri, mimeType: RESOURCE_MIME_TYPE, text: loadViewHtml(v.file), _meta: UI_META }] };
+        return {
+          contents: [
+            { uri: v.uri, mimeType: RESOURCE_MIME_TYPE, text: loadViewHtml(v.file), _meta: UI_META },
+          ],
+        };
       },
     );
   }

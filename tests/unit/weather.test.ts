@@ -4,10 +4,21 @@ import { addDays, zonedToUtc } from '../../server/src/lib/time.js';
 import { fakeFetch, fakeForecastBody, NOW, TZ } from '../helpers.js';
 
 const today = '2026-12-11';
-const svc = (mode: Parameters<typeof fakeFetch>[0], extra: Partial<ConstructorParameters<typeof WeatherService>[0]> = {}) => {
+const svc = (
+  mode: Parameters<typeof fakeFetch>[0],
+  extra: Partial<ConstructorParameters<typeof WeatherService>[0]> = {},
+) => {
   const f = fakeFetch(mode);
   let t = NOW.getTime();
-  const s = new WeatherService({ baseUrl: 'https://x.test', timezone: TZ, fetchImpl: f, now: () => t, retryDelayMs: 1, timeoutMs: 30, ...extra });
+  const s = new WeatherService({
+    baseUrl: 'https://x.test',
+    timezone: TZ,
+    fetchImpl: f,
+    now: () => t,
+    retryDelayMs: 1,
+    timeoutMs: 30,
+    ...extra,
+  });
   return { s, f, advance: (ms: number) => (t += ms) };
 };
 
@@ -50,13 +61,16 @@ describe('WeatherService', () => {
     expect(f.calls).toBe(1);
   });
 
-  it.each(['down', 'http500', 'garbage', 'slow'] as const)('degrades gracefully when the API is %s (one retry)', async (mode) => {
-    const { s, f } = svc(mode);
-    const w = await s.forEvent(19, 73, NOW.toISOString());
-    expect(w.available).toBe(false);
-    if (!w.available) expect(w.reason).toMatch(/Weather service unavailable/);
-    expect(f.calls).toBe(2);
-  });
+  it.each(['down', 'http500', 'garbage', 'slow'] as const)(
+    'degrades gracefully when the API is %s (one retry)',
+    async (mode) => {
+      const { s, f } = svc(mode);
+      const w = await s.forEvent(19, 73, NOW.toISOString());
+      expect(w.available).toBe(false);
+      if (!w.available) expect(w.reason).toMatch(/Weather service unavailable/);
+      expect(f.calls).toBe(2);
+    },
+  );
 
   it('caches failures briefly so a dead API is not hammered', async () => {
     const { s, f, advance } = svc('down');

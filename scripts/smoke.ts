@@ -34,19 +34,38 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
 }
 
-interface Step { tool: string; args: Record<string, unknown>; result: { isError?: boolean; structuredContent?: Record<string, unknown> }; uiResourceUri?: string }
-interface Chat { reply: string; steps: Step[]; error?: string }
+interface Step {
+  tool: string;
+  args: Record<string, unknown>;
+  result: { isError?: boolean; structuredContent?: Record<string, unknown> };
+  uiResourceUri?: string;
+}
+interface Chat {
+  reply: string;
+  steps: Step[];
+  error?: string;
+}
 
 async function scenario(label: string, transport: 'stdio' | 'http', mcpUrl?: string): Promise<void> {
   console.log(`\n[${label}]`);
   const [hostPort, sandboxPort] = [await freePort(), await freePort()];
   const host = await startHost(
-    loadHostConfig({ ...process.env, MCP_TRANSPORT: transport, ...(mcpUrl ? { MCP_URL: mcpUrl } : {}), HOST_PORT: String(hostPort), SANDBOX_PORT: String(sandboxPort) }),
+    loadHostConfig({
+      ...process.env,
+      MCP_TRANSPORT: transport,
+      ...(mcpUrl ? { MCP_URL: mcpUrl } : {}),
+      HOST_PORT: String(hostPort),
+      SANDBOX_PORT: String(sandboxPort),
+    }),
     { quiet: true },
   );
   const base = host.hostUrl;
   const post = async <T>(p: string, body: unknown): Promise<T> => {
-    const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(base + p, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
     const j = (await r.json()) as T & { error?: string };
     if (!r.ok) throw new Error(`${p} -> ${r.status} ${j.error ?? ''}`);
     return j;
@@ -85,7 +104,11 @@ async function scenario(label: string, transport: 'stdio' | 'http', mcpUrl?: str
       const s = r.steps[0];
       assert(s?.tool === 'search_events', `expected search_events, got ${s?.tool}`);
       assert(s.uiResourceUri === 'ui://campuspulse/events.html', 'missing UI link');
-      const events = s.result.structuredContent?.events as Array<{ id: number; category: string; seats_left: number }>;
+      const events = s.result.structuredContent?.events as Array<{
+        id: number;
+        category: string;
+        seats_left: number;
+      }>;
       assert(events.length > 0 && events.every((e) => e.category === 'tech'), 'tech events');
       eventId = events.find((e) => e.seats_left > 0)!.id;
       const ui = await post<{ html: string }>('/api/ui', { sessionId, uri: s.uiResourceUri });
@@ -105,7 +128,10 @@ async function scenario(label: string, transport: 'stdio' | 'http', mcpUrl?: str
     });
     await check('student: multi-step "Register me for the garba night" (search -> register)', async () => {
       const r = await post<Chat>('/api/chat', { sessionId, message: 'Register me for the garba night' });
-      assert(r.steps.map((s) => s.tool).join(',') === 'search_events,register_for_event', r.steps.map((s) => s.tool).join(','));
+      assert(
+        r.steps.map((s) => s.tool).join(',') === 'search_events,register_for_event',
+        r.steps.map((s) => s.tool).join(','),
+      );
       return r.reply;
     });
     await check('student: analytics is not offered to the student role', async () => {
@@ -113,27 +139,52 @@ async function scenario(label: string, transport: 'stdio' | 'http', mcpUrl?: str
       assert(r.steps.length === 0 && /not available to your role/.test(r.reply), r.reply);
     });
     await check('iframe path: /api/tool-call (callServerTool) registers, RBAC still enforced', async () => {
-      const ok = await post<{ structuredContent: { status: string } }>('/api/tool-call', { sessionId, name: 'register_for_event', arguments: { event_id: eventId } });
+      const ok = await post<{ structuredContent: { status: string } }>('/api/tool-call', {
+        sessionId,
+        name: 'register_for_event',
+        arguments: { event_id: eventId },
+      });
       assert(ok.structuredContent.status === 'already_registered', 'idempotent');
-      const denied = await post<{ isError: boolean; content: Array<{ text: string }> }>('/api/tool-call', { sessionId, name: 'create_event', arguments: { title: 'x' } });
-      assert(denied.isError && /FORBIDDEN/.test(denied.content[0]!.text), 'student create_event must be FORBIDDEN');
+      const denied = await post<{ isError: boolean; content: Array<{ text: string }> }>('/api/tool-call', {
+        sessionId,
+        name: 'create_event',
+        arguments: { title: 'x' },
+      });
+      assert(
+        denied.isError && /FORBIDDEN/.test(denied.content[0]!.text),
+        'student create_event must be FORBIDDEN',
+      );
     });
 
     const org = await post<{ sessionId: string }>('/api/session', { role: 'organizer' });
     await check('organizer: weather-aware slot suggestion -> schedule UI', async () => {
-      const r = await post<Chat>('/api/chat', { sessionId: org.sessionId, message: 'Best slot for a 2h event at the Central Lawn' });
-      assert(r.steps[0]?.tool === 'suggest_best_slot' && r.steps[0].uiResourceUri === 'ui://campuspulse/schedule.html', 'slot');
+      const r = await post<Chat>('/api/chat', {
+        sessionId: org.sessionId,
+        message: 'Best slot for a 2h event at the Central Lawn',
+      });
+      assert(
+        r.steps[0]?.tool === 'suggest_best_slot' &&
+          r.steps[0].uiResourceUri === 'ui://campuspulse/schedule.html',
+        'slot',
+      );
       assert((r.steps[0].result.structuredContent?.slots as unknown[]).length > 0, 'slots');
       return r.reply.split('\n')[1];
     });
     await check('organizer: analytics -> dashboard UI (own events only)', async () => {
-      const r = await post<Chat>('/api/chat', { sessionId: org.sessionId, message: 'Show registration analytics' });
-      assert(r.steps[0]?.tool === 'event_analytics' && r.steps[0].result.structuredContent?.scope === 'own', 'scope');
+      const r = await post<Chat>('/api/chat', {
+        sessionId: org.sessionId,
+        message: 'Show registration analytics',
+      });
+      assert(
+        r.steps[0]?.tool === 'event_analytics' && r.steps[0].result.structuredContent?.scope === 'own',
+        'scope',
+      );
       return r.reply;
     });
     await check('protocol inspector streamed the JSON-RPC traffic', async () => {
       await new Promise((r) => setTimeout(r, 200));
-      for (const m of ['initialize', 'tools/list', 'tools/call', 'resources/read']) assert(inspectorSeen.includes(m), `missing ${m}`);
+      for (const m of ['initialize', 'tools/list', 'tools/call', 'resources/read'])
+        assert(inspectorSeen.includes(m), `missing ${m}`);
       return `${inspectorSeen.length} messages`;
     });
   } finally {
@@ -152,7 +203,11 @@ const httpServer = createHttpApp(deps).listen(0, '127.0.0.1');
 await new Promise((r) => httpServer.once('listening', r));
 const mcpUrl = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}/mcp`;
 await check('HTTP server rejects requests without an API key', async () => {
-  const r = await fetch(mcpUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: '{}' });
+  const r = await fetch(mcpUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: '{}',
+  });
   assert(r.status === 401, `got ${r.status}`);
 });
 await scenario('Streamable HTTP transport (host -> remote server with Bearer key)', 'http', mcpUrl);

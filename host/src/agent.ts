@@ -31,8 +31,15 @@ Only use tools that are listed; if the user asks for something outside their rol
 
 /** MCP result -> compact JSON for the model (text + structured content, no UI metadata). */
 function forModel(r: CallToolResult): Record<string, unknown> {
-  const text = r.content?.filter((c) => c.type === 'text').map((c) => (c as { text: string }).text).join('\n');
-  return { isError: r.isError === true, text, ...(r.structuredContent ? { structuredContent: r.structuredContent } : {}) };
+  const text = r.content
+    ?.filter((c) => c.type === 'text')
+    .map((c) => (c as { text: string }).text)
+    .join('\n');
+  return {
+    isError: r.isError === true,
+    text,
+    ...(r.structuredContent ? { structuredContent: r.structuredContent } : {}),
+  };
 }
 
 /**
@@ -76,7 +83,13 @@ export async function runTurn(
         ? await conn.callTool(c.name, c.args ?? {})
         : { isError: true, content: [{ type: 'text', text: `Unknown tool ${c.name}` }] };
       const uiResourceUri = await conn.uiFor(c.name);
-      steps.push({ tool: c.name, args: c.args ?? {}, result, ms: Math.round(performance.now() - t0), ...(uiResourceUri ? { uiResourceUri } : {}) });
+      steps.push({
+        tool: c.name,
+        args: c.args ?? {},
+        result,
+        ms: Math.round(performance.now() - t0),
+        ...(uiResourceUri ? { uiResourceUri } : {}),
+      });
       results.push({ ...(c.id ? { id: c.id } : {}), name: c.name, response: forModel(result) });
     }
     session.history.push({ role: 'tool', results });

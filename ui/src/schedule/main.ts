@@ -3,10 +3,36 @@ import './styles.css';
 import { startView, toolError, type CallToolResult } from '../shared/app.js';
 import { clear, fmtTime, h, localParts, statusBox } from '../shared/dom.js';
 
-interface Slot { starts_at: string; ends_at: string; local_time: string; score: number; rain_probability: number | null; reasons: string[] }
-interface Busy { id: number; title: string; starts_at: string; ends_at: string }
-interface Block { starts_at: string; ends_at: string; label: string; kind: 'busy' | 'slot' | 'conflict' | 'created'; title: string }
-interface Model { heading: string; tz: string | undefined; days: string[]; blocks: Block[]; rain: Map<string, number | null>; slots: Slot[]; note?: string }
+interface Slot {
+  starts_at: string;
+  ends_at: string;
+  local_time: string;
+  score: number;
+  rain_probability: number | null;
+  reasons: string[];
+}
+interface Busy {
+  id: number;
+  title: string;
+  starts_at: string;
+  ends_at: string;
+}
+interface Block {
+  starts_at: string;
+  ends_at: string;
+  label: string;
+  kind: 'busy' | 'slot' | 'conflict' | 'created';
+  title: string;
+}
+interface Model {
+  heading: string;
+  tz: string | undefined;
+  days: string[];
+  blocks: Block[];
+  rain: Map<string, number | null>;
+  slots: Slot[];
+  note?: string;
+}
 
 const START_H = 7;
 const END_H = 23;
@@ -45,14 +71,35 @@ function toModel(r: CallToolResult): Model | string {
   const err = toolError(r);
   const sc = (r.structuredContent ?? {}) as Record<string, unknown>;
   if (err) {
-    const d = err.details as { timezone?: string; requested?: { title: string; venue: { name: string }; starts_at: string; ends_at: string }; conflicts?: Busy[]; alternative_slots?: Slot[] };
+    const d = err.details as {
+      timezone?: string;
+      requested?: { title: string; venue: { name: string }; starts_at: string; ends_at: string };
+      conflicts?: Busy[];
+      alternative_slots?: Slot[];
+    };
     if (!d.requested) return err.message;
     const tz = d.timezone;
     const day = localParts(d.requested.starts_at, tz).date;
     const blocks: Block[] = [
-      ...(d.conflicts ?? []).map((c) => ({ ...c, label: c.title, kind: 'busy' as const, title: `Booked: ${c.title}` })),
-      { starts_at: d.requested.starts_at, ends_at: d.requested.ends_at, label: `Requested: ${d.requested.title}`, kind: 'conflict', title: 'Your requested time clashes' },
-      ...(d.alternative_slots ?? []).map((s, i) => ({ ...s, label: `#${i + 1} free`, kind: 'slot' as const, title: `Alternative ${i + 1}: ${s.local_time}` })),
+      ...(d.conflicts ?? []).map((c) => ({
+        ...c,
+        label: c.title,
+        kind: 'busy' as const,
+        title: `Booked: ${c.title}`,
+      })),
+      {
+        starts_at: d.requested.starts_at,
+        ends_at: d.requested.ends_at,
+        label: `Requested: ${d.requested.title}`,
+        kind: 'conflict',
+        title: 'Your requested time clashes',
+      },
+      ...(d.alternative_slots ?? []).map((s, i) => ({
+        ...s,
+        label: `#${i + 1} free`,
+        kind: 'slot' as const,
+        title: `Alternative ${i + 1}: ${s.local_time}`,
+      })),
     ];
     const allDays = blocks.map((b) => localParts(b.starts_at, tz).date).sort();
     return {
@@ -61,12 +108,25 @@ function toModel(r: CallToolResult): Model | string {
       days: dayRange(allDays[0] ?? day, allDays[allDays.length - 1] ?? day),
       blocks,
       rain: new Map(),
-      slots: (d.alternative_slots ?? []).map((s) => ({ ...s, rain_probability: null, reasons: ['free at this venue'] })),
+      slots: (d.alternative_slots ?? []).map((s) => ({
+        ...s,
+        rain_probability: null,
+        reasons: ['free at this venue'],
+      })),
       note: err.message,
     };
   }
   if (Array.isArray(sc.slots)) {
-    const s = sc as { timezone: string; venue: { name: string; outdoor: boolean }; date_from: string; date_to: string; slots: Slot[]; busy: Busy[]; weather_available: boolean; weather_note?: string };
+    const s = sc as {
+      timezone: string;
+      venue: { name: string; outdoor: boolean };
+      date_from: string;
+      date_to: string;
+      slots: Slot[];
+      busy: Busy[];
+      weather_available: boolean;
+      weather_note?: string;
+    };
     const rain = new Map<string, number | null>();
     s.slots.forEach((x) => rain.set(localParts(x.starts_at, s.timezone).date, x.rain_probability));
     return {
@@ -75,22 +135,43 @@ function toModel(r: CallToolResult): Model | string {
       days: dayRange(s.date_from, s.date_to),
       blocks: [
         ...s.busy.map((b) => ({ ...b, label: b.title, kind: 'busy' as const, title: `Booked: ${b.title}` })),
-        ...s.slots.map((x, i) => ({ ...x, label: `#${i + 1} · ${x.score}`, kind: 'slot' as const, title: `Rank ${i + 1}, score ${x.score}: ${x.reasons.join(', ')}` })),
+        ...s.slots.map((x, i) => ({
+          ...x,
+          label: `#${i + 1} · ${x.score}`,
+          kind: 'slot' as const,
+          title: `Rank ${i + 1}, score ${x.score}: ${x.reasons.join(', ')}`,
+        })),
       ],
       rain,
       slots: s.slots,
-      ...(s.venue.outdoor && !s.weather_available ? { note: s.weather_note ?? 'Forecast unavailable: rain not considered.' } : {}),
+      ...(s.venue.outdoor && !s.weather_available
+        ? { note: s.weather_note ?? 'Forecast unavailable: rain not considered.' }
+        : {}),
     };
   }
   if (sc.event) {
-    const e = sc.event as { title: string; venue: { name: string }; starts_at: string; ends_at: string; local_time: string };
+    const e = sc.event as {
+      title: string;
+      venue: { name: string };
+      starts_at: string;
+      ends_at: string;
+      local_time: string;
+    };
     const tz = sc.timezone as string | undefined;
     const day = localParts(e.starts_at, tz).date;
     return {
       heading: `Created: ${e.title}`,
       tz,
       days: [day],
-      blocks: [{ starts_at: e.starts_at, ends_at: e.ends_at, label: e.title, kind: 'created', title: `${e.title} at ${e.venue.name}` }],
+      blocks: [
+        {
+          starts_at: e.starts_at,
+          ends_at: e.ends_at,
+          label: e.title,
+          kind: 'created',
+          title: `${e.title} at ${e.venue.name}`,
+        },
+      ],
       rain: new Map(),
       slots: [],
       note: `Booked ${e.venue.name}, ${e.local_time}.`,
@@ -108,8 +189,14 @@ function renderCalendar(m: Model): void {
   if (pages > 1) {
     const prev = h('button', { text: '← Earlier', disabled: page === 0 });
     const next = h('button', { text: 'Later →', disabled: page >= pages - 1 });
-    prev.addEventListener('click', () => { page--; renderCalendar(m); });
-    next.addEventListener('click', () => { page++; renderCalendar(m); });
+    prev.addEventListener('click', () => {
+      page--;
+      renderCalendar(m);
+    });
+    next.addEventListener('click', () => {
+      page++;
+      renderCalendar(m);
+    });
     nav.append(prev, h('span', { class: 'muted', text: `Week ${page + 1} of ${pages}` }), next);
   }
   cal.style.setProperty('--days', String(days.length));
@@ -120,9 +207,17 @@ function renderCalendar(m: Model): void {
   for (const d of days) {
     const rain = m.rain.get(d);
     cal.append(
-      h('div', { class: 'cal-head' },
+      h(
+        'div',
+        { class: 'cal-head' },
         fmtTime(`${d}T12:00:00Z`, 'UTC', { weekday: 'short', day: 'numeric', month: 'short' }),
-        rain !== undefined && rain !== null ? h('span', { class: 'rain', text: `${rain >= 60 ? '🌧️' : rain >= 30 ? '🌦️' : '☀️'} ${rain}% rain` }) : null),
+        rain !== undefined && rain !== null
+          ? h('span', {
+              class: 'rain',
+              text: `${rain >= 60 ? '🌧️' : rain >= 30 ? '🌦️' : '☀️'} ${rain}% rain`,
+            })
+          : null,
+      ),
     );
   }
   const hours = h('div', { class: 'hours' });
@@ -143,7 +238,11 @@ function renderCalendar(m: Model): void {
       const top = Math.max(0, (p.hour - START_H) * HOUR_PX);
       const bottom = Math.min(height, (end - START_H) * HOUR_PX);
       if (bottom <= 0 || top >= height) continue;
-      const el = h('div', { class: `block ${b.kind}`, title: `${b.title} (${fmtTime(b.starts_at, m.tz, { hour: '2-digit', minute: '2-digit' })}-${fmtTime(b.ends_at, m.tz, { hour: '2-digit', minute: '2-digit' })})`, text: b.label });
+      const el = h('div', {
+        class: `block ${b.kind}`,
+        title: `${b.title} (${fmtTime(b.starts_at, m.tz, { hour: '2-digit', minute: '2-digit' })}-${fmtTime(b.ends_at, m.tz, { hour: '2-digit', minute: '2-digit' })})`,
+        text: b.label,
+      });
       el.style.top = `${top}px`;
       el.style.height = `${Math.max(14, bottom - top - 2)}px`;
       col.append(el);
@@ -162,10 +261,17 @@ function render(m: Model): void {
   clear(list);
   if (m.slots.length) {
     const ol = h('ol', { class: 'slots' });
-    m.slots.forEach((s) => ol.append(h('li', { text: `${s.local_time}: score ${s.score} (${s.reasons.join(', ')})` })));
+    m.slots.forEach((s) =>
+      ol.append(h('li', { text: `${s.local_time}: score ${s.score} (${s.reasons.join(', ')})` })),
+    );
     list.append(h('h1', { text: 'Ranked suggestions' }), ol);
   } else if (m.blocks.every((b) => b.kind !== 'created')) {
-    list.append(h('div', { class: 'empty', text: 'No free slot in this window. Try a wider date range or different hours.' }));
+    list.append(
+      h('div', {
+        class: 'empty',
+        text: 'No free slot in this window. Try a wider date range or different hours.',
+      }),
+    );
   }
 }
 

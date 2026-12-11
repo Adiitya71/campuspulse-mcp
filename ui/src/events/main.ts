@@ -3,7 +3,12 @@ import './styles.css';
 import { startView, toolError, type CallToolResult } from '../shared/app.js';
 import { clear, h, statusBox } from '../shared/dom.js';
 
-interface Weather { available: boolean; summary?: string; rain_probability?: number | null; reason?: string }
+interface Weather {
+  available: boolean;
+  summary?: string;
+  rain_probability?: number | null;
+  reason?: string;
+}
 interface EventItem {
   id: number;
   title: string;
@@ -17,18 +22,40 @@ interface EventItem {
   outdoor: boolean;
   weather?: Weather;
 }
-interface SearchResult { events: EventItem[]; page: number; page_size: number; total: number; total_pages: number }
+interface SearchResult {
+  events: EventItem[];
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+}
 
 const CATEGORIES = ['all', 'tech', 'cultural', 'sports', 'workshop', 'placement'] as const;
-const state = { query: '', category: 'all' as (typeof CATEGORIES)[number], page: 1, data: null as SearchResult | null };
+const state = {
+  query: '',
+  category: 'all' as (typeof CATEGORIES)[number],
+  page: 1,
+  data: null as SearchResult | null,
+};
 
 const root = document.getElementById('root')!;
 const status = statusBox();
-const search = h('input', { type: 'search', placeholder: 'Search events…', 'aria-label': 'Search events', maxlength: 100 });
+const search = h('input', {
+  type: 'search',
+  placeholder: 'Search events…',
+  'aria-label': 'Search events',
+  maxlength: 100,
+});
 const chips = h('div', { class: 'row', role: 'group', 'aria-label': 'Category' });
 const grid = h('div', { class: 'grid' });
 const pager = h('div', { class: 'row pager' });
-root.append(h('h1', { text: 'Campus events' }), h('div', { class: 'row' }, search, chips), status.el, grid, pager);
+root.append(
+  h('h1', { text: 'Campus events' }),
+  h('div', { class: 'row' }, search, chips),
+  status.el,
+  grid,
+  pager,
+);
 status.set('loading', 'Waiting for event data…');
 
 for (const c of CATEGORIES) {
@@ -67,7 +94,11 @@ function seatsBadge(e: EventItem): HTMLElement {
 
 function card(e: EventItem): HTMLElement {
   const msg = h('div', { class: 'card-msg', role: 'status', 'aria-live': 'polite' });
-  const btn = h('button', { class: 'primary', text: e.seats_left > 0 ? 'Register' : 'Event full', disabled: e.seats_left <= 0 });
+  const btn = h('button', {
+    class: 'primary',
+    text: e.seats_left > 0 ? 'Register' : 'Event full',
+    disabled: e.seats_left <= 0,
+  });
   const seats = seatsBadge(e);
   btn.addEventListener('click', async () => {
     btn.disabled = true;
@@ -101,7 +132,13 @@ function card(e: EventItem): HTMLElement {
   return h(
     'article',
     { class: 'card', 'data-event-id': e.id },
-    h('div', { class: 'row' }, h('span', { class: 'badge cat', text: e.category }), seats, e.outdoor ? weatherBadge(e.weather) : null),
+    h(
+      'div',
+      { class: 'row' },
+      h('span', { class: 'badge cat', text: e.category }),
+      seats,
+      e.outdoor ? weatherBadge(e.weather) : null,
+    ),
     h('h2', { text: e.title }),
     h('div', { class: 'meta', text: `${e.local_time} · ${e.venue.name}${e.outdoor ? ' (outdoor)' : ''}` }),
     h('p', { class: 'desc', text: e.description }),
@@ -123,8 +160,14 @@ function render(data: SearchResult): void {
   if (data.total_pages > 1) {
     const prev = h('button', { text: '← Prev', disabled: data.page <= 1 });
     const next = h('button', { text: 'Next →', disabled: data.page >= data.total_pages });
-    prev.addEventListener('click', () => { state.page--; void refresh(); });
-    next.addEventListener('click', () => { state.page++; void refresh(); });
+    prev.addEventListener('click', () => {
+      state.page--;
+      void refresh();
+    });
+    next.addEventListener('click', () => {
+      state.page++;
+      void refresh();
+    });
     pager.append(prev, h('span', { class: 'muted', text: `${data.page}/${data.total_pages}` }), next);
   }
 }
@@ -154,7 +197,9 @@ const app = startView('events', {
     if (typeof args.query === 'string') search.value = args.query;
     if (typeof args.category === 'string') {
       state.category = args.category as typeof state.category;
-      chips.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.textContent === state.category)));
+      chips
+        .querySelectorAll('button')
+        .forEach((x) => x.setAttribute('aria-pressed', String(x.textContent === state.category)));
     }
     status.set('loading', 'Loading events…');
   },

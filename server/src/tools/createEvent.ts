@@ -48,7 +48,8 @@ export function registerCreateEvent(server: McpServer, deps: AppDeps, principal:
       const tz = deps.config.campus.timezone;
       const now = deps.now();
       const venue = deps.repos.getVenue(args.venue_id);
-      if (!venue) throw new NotFoundError(`Venue #${args.venue_id} does not exist. Read campus://venues for the list.`);
+      if (!venue)
+        throw new NotFoundError(`Venue #${args.venue_id} does not exist. Read campus://venues for the list.`);
 
       const starts_at = toIso(args.starts_at);
       const ends_at = new Date(Date.parse(starts_at) + args.duration_minutes * 60_000).toISOString();
@@ -64,7 +65,9 @@ export function registerCreateEvent(server: McpServer, deps: AppDeps, principal:
         );
       }
       if (args.capacity > venue.capacity) {
-        throw new ValidationError(`Capacity ${args.capacity} exceeds ${venue.name}'s capacity of ${venue.capacity}.`);
+        throw new ValidationError(
+          `Capacity ${args.capacity} exceeds ${venue.name}'s capacity of ${venue.capacity}.`,
+        );
       }
       const title = sanitizeText(args.title);
       const description = sanitizeText(args.description);
@@ -107,14 +110,24 @@ export function registerCreateEvent(server: McpServer, deps: AppDeps, principal:
         throw new ConflictError(
           `${venue.name} is already booked at that time by ${result.clashes
             .map((c) => `#${c.id} ${JSON.stringify(c.title)}`)
-            .join(', ')}. Alternatives: ${alt.slots
-            .map((s) => formatLocal(s.starts_at, tz))
-            .join('; ') || 'none at this venue'}${alternative_venues.length ? `; free venues at that time: ${alternative_venues.map((v) => v.name).join(', ')}` : ''}.`,
+            .join(', ')}. Alternatives: ${
+            alt.slots.map((s) => formatLocal(s.starts_at, tz)).join('; ') || 'none at this venue'
+          }${alternative_venues.length ? `; free venues at that time: ${alternative_venues.map((v) => v.name).join(', ')}` : ''}.`,
           {
             timezone: tz,
             requested: { title, venue: { id: venue.id, name: venue.name }, starts_at, ends_at },
-            conflicts: result.clashes.map((c) => ({ id: c.id, title: c.title, starts_at: c.starts_at, ends_at: c.ends_at })),
-            alternative_slots: alt.slots.map((s) => ({ starts_at: s.starts_at, ends_at: s.ends_at, local_time: formatLocal(s.starts_at, tz), score: s.score })),
+            conflicts: result.clashes.map((c) => ({
+              id: c.id,
+              title: c.title,
+              starts_at: c.starts_at,
+              ends_at: c.ends_at,
+            })),
+            alternative_slots: alt.slots.map((s) => ({
+              starts_at: s.starts_at,
+              ends_at: s.ends_at,
+              local_time: formatLocal(s.starts_at, tz),
+              score: s.score,
+            })),
             alternative_venues,
           },
         );
@@ -122,7 +135,10 @@ export function registerCreateEvent(server: McpServer, deps: AppDeps, principal:
 
       const created = deps.repos.getEvent(result.id)!;
       const event = presentEvent(created, deps);
-      return { text: `Created event. ${UNTRUSTED_NOTE}\n${eventLine(event)}`, structured: { event, timezone: tz } };
+      return {
+        text: `Created event. ${UNTRUSTED_NOTE}\n${eventLine(event)}`,
+        structured: { event, timezone: tz },
+      };
     },
   });
 }

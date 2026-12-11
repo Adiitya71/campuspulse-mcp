@@ -12,7 +12,9 @@ import { logger } from './lib/logger.js';
 const deps = bootstrap();
 const principal = resolveApiKey(deps.repos, deps.config.stdioApiKey);
 if (!principal) {
-  logger.error('CAMPUSPULSE_API_KEY is missing or invalid. Run `npm run seed` and copy a key from .keys.local.json.');
+  logger.error(
+    'CAMPUSPULSE_API_KEY is missing or invalid. Run `npm run seed` and copy a key from .keys.local.json.',
+  );
   process.exit(1);
 }
 logger.info('campuspulse stdio server starting', { userId: principal.userId, role: principal.role });

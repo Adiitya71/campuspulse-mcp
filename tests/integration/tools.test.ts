@@ -23,7 +23,14 @@ describe('protocol surface', () => {
     const s = (await student.listTools()).tools.map((t) => t.name);
     const o = (await organizer.listTools()).tools.map((t) => t.name);
     expect(s).toEqual(['search_events', 'get_event_details', 'register_for_event']);
-    expect(o).toEqual(['search_events', 'get_event_details', 'register_for_event', 'create_event', 'suggest_best_slot', 'event_analytics']);
+    expect(o).toEqual([
+      'search_events',
+      'get_event_details',
+      'register_for_event',
+      'create_event',
+      'suggest_best_slot',
+      'event_analytics',
+    ]);
   });
 
   it('tool input schemas reject unknown fields and carry limits', async () => {
@@ -51,19 +58,29 @@ describe('protocol surface', () => {
     const templates = (await student.listResourceTemplates()).resourceTemplates.map((t) => t.uriTemplate);
     expect(templates).toEqual(['campus://events/{id}']);
     expect((await student.listPrompts()).prompts.map((p) => p.name)).toEqual(['weekly_digest']);
-    expect((await admin.listPrompts()).prompts.map((p) => p.name).sort()).toEqual(['plan_event', 'weekly_digest']);
+    expect((await admin.listPrompts()).prompts.map((p) => p.name).sort()).toEqual([
+      'plan_event',
+      'weekly_digest',
+    ]);
   });
 
   it('reads data resources', async () => {
     const env = makeEnv();
     const c = await open(env, 'student');
-    const venues = JSON.parse(((await c.readResource({ uri: 'campus://venues' })).contents[0] as { text: string }).text);
+    const venues = JSON.parse(
+      ((await c.readResource({ uri: 'campus://venues' })).contents[0] as { text: string }).text,
+    );
     expect(venues).toHaveLength(8);
-    const rules = (await c.readResource({ uri: 'campus://policies/event-rules' })).contents[0] as { text: string; mimeType: string };
+    const rules = (await c.readResource({ uri: 'campus://policies/event-rules' })).contents[0] as {
+      text: string;
+      mimeType: string;
+    };
     expect(rules.mimeType).toBe('text/markdown');
     expect(rules.text).toContain('90 days');
     const ev = findEvent(env, () => true);
-    const one = JSON.parse(((await c.readResource({ uri: `campus://events/${ev.id}` })).contents[0] as { text: string }).text);
+    const one = JSON.parse(
+      ((await c.readResource({ uri: `campus://events/${ev.id}` })).contents[0] as { text: string }).text,
+    );
     expect(one.id).toBe(ev.id);
     await expect(c.readResource({ uri: 'campus://events/999999' })).rejects.toThrow(/NOT_FOUND/);
   });
@@ -74,20 +91,34 @@ describe('protocol surface', () => {
     await expect(student.readResource({ uri: 'campus://audit/recent' })).rejects.toThrow(/FORBIDDEN/);
     const admin = await open(env, 'admin');
     await admin.callTool({ name: 'search_events', arguments: {} });
-    const audit = JSON.parse(((await admin.readResource({ uri: 'campus://audit/recent' })).contents[0] as { text: string }).text);
+    const audit = JSON.parse(
+      ((await admin.readResource({ uri: 'campus://audit/recent' })).contents[0] as { text: string }).text,
+    );
     expect(audit[0]).toMatchObject({ tool: 'search_events', outcome: 'ok' });
   });
 
   it('prompts/get renders plan_event and weekly_digest', async () => {
     const env = makeEnv();
     const c = await open(env, 'organizer');
-    const p = await c.getPrompt({ name: 'plan_event', arguments: { topic: 'Robotics expo', expected_size: '150', preferred_dates: '2026-12-18 to 2026-12-20' } });
+    const p = await c.getPrompt({
+      name: 'plan_event',
+      arguments: {
+        topic: 'Robotics expo',
+        expected_size: '150',
+        preferred_dates: '2026-12-18 to 2026-12-20',
+      },
+    });
     const msg = (p.messages[0]!.content as { text: string }).text;
     expect(msg).toContain('suggest_best_slot');
     expect(msg).toContain('create_event');
     const d = await c.getPrompt({ name: 'weekly_digest', arguments: {} });
     expect((d.messages[0]!.content as { text: string }).text).toContain(`from=${today}`);
-    await expect(c.getPrompt({ name: 'plan_event', arguments: { topic: 'x', expected_size: 'lots', preferred_dates: '' } })).rejects.toThrow();
+    await expect(
+      c.getPrompt({
+        name: 'plan_event',
+        arguments: { topic: 'x', expected_size: 'lots', preferred_dates: '' },
+      }),
+    ).rejects.toThrow();
   });
 });
 
@@ -97,7 +128,16 @@ describe('search_events', () => {
     const c = await open(env, 'student');
     const r = await c.callTool({ name: 'search_events', arguments: { page_size: 50 } });
     expect(r.isError).toBeFalsy();
-    const s = structured<{ events: Array<{ starts_at: string; ends_at: string; outdoor: boolean; seats_left: number; weather?: { available: boolean } }>; total: number }>(r);
+    const s = structured<{
+      events: Array<{
+        starts_at: string;
+        ends_at: string;
+        outdoor: boolean;
+        seats_left: number;
+        weather?: { available: boolean };
+      }>;
+      total: number;
+    }>(r);
     expect(s.total).toBeGreaterThanOrEqual(40);
     expect(s.events.every((e) => e.ends_at >= NOW.toISOString())).toBe(true);
     const outdoor = s.events.filter((e) => e.outdoor);
@@ -110,24 +150,41 @@ describe('search_events', () => {
   it('filters by text, category, venue and date; paginates', async () => {
     const env = makeEnv();
     const c = await open(env, 'student');
-    const byText = structured<{ events: Array<{ title: string }> }>(await c.callTool({ name: 'search_events', arguments: { query: 'garba' } }));
+    const byText = structured<{ events: Array<{ title: string }> }>(
+      await c.callTool({ name: 'search_events', arguments: { query: 'garba' } }),
+    );
     expect(byText.events.length).toBeGreaterThan(0);
     expect(byText.events.every((e) => /garba/i.test(e.title))).toBe(true);
-    const byCat = structured<{ events: Array<{ category: string }> }>(await c.callTool({ name: 'search_events', arguments: { category: 'sports', page_size: 50 } }));
+    const byCat = structured<{ events: Array<{ category: string }> }>(
+      await c.callTool({ name: 'search_events', arguments: { category: 'sports', page_size: 50 } }),
+    );
     expect(byCat.events.every((e) => e.category === 'sports')).toBe(true);
-    const byVenue = structured<{ events: Array<{ venue: { id: number } }> }>(await c.callTool({ name: 'search_events', arguments: { venue_id: 1, page_size: 50 } }));
+    const byVenue = structured<{ events: Array<{ venue: { id: number } }> }>(
+      await c.callTool({ name: 'search_events', arguments: { venue_id: 1, page_size: 50 } }),
+    );
     expect(byVenue.events.every((e) => e.venue.id === 1)).toBe(true);
     const range = structured<{ events: Array<{ starts_at: string }> }>(
-      await c.callTool({ name: 'search_events', arguments: { from: addDays(today, 5), to: addDays(today, 9), page_size: 50 } }),
+      await c.callTool({
+        name: 'search_events',
+        arguments: { from: addDays(today, 5), to: addDays(today, 9), page_size: 50 },
+      }),
     );
     expect(range.events.every((e) => e.starts_at <= `${addDays(today, 9)}T23:59:59.999Z`)).toBe(true);
-    const p1 = structured<{ events: Array<{ id: number }>; total_pages: number }>(await c.callTool({ name: 'search_events', arguments: { page: 1, page_size: 5 } }));
-    const p2 = structured<{ events: Array<{ id: number }> }>(await c.callTool({ name: 'search_events', arguments: { page: 2, page_size: 5 } }));
+    const p1 = structured<{ events: Array<{ id: number }>; total_pages: number }>(
+      await c.callTool({ name: 'search_events', arguments: { page: 1, page_size: 5 } }),
+    );
+    const p2 = structured<{ events: Array<{ id: number }> }>(
+      await c.callTool({ name: 'search_events', arguments: { page: 2, page_size: 5 } }),
+    );
     expect(p1.events).toHaveLength(5);
     expect(p1.total_pages).toBeGreaterThan(1);
     expect(p1.events.map((e) => e.id)).not.toEqual(p2.events.map((e) => e.id));
-    const past = structured<{ total: number }>(await c.callTool({ name: 'search_events', arguments: { include_past: true, page_size: 1 } }));
-    const future = structured<{ total: number }>(await c.callTool({ name: 'search_events', arguments: { page_size: 1 } }));
+    const past = structured<{ total: number }>(
+      await c.callTool({ name: 'search_events', arguments: { include_past: true, page_size: 1 } }),
+    );
+    const future = structured<{ total: number }>(
+      await c.callTool({ name: 'search_events', arguments: { page_size: 1 } }),
+    );
     expect(past.total).toBeGreaterThan(future.total);
   });
 
@@ -164,7 +221,10 @@ describe('get_event_details', () => {
     const c = await open(env, 'student');
     const ev = findEvent(env, (e) => e.outdoor === 1);
     const r = await c.callTool({ name: 'get_event_details', arguments: { event_id: ev.id } });
-    const s = structured<{ event: { id: number; weather: { available: boolean; rain_probability: number } }; registration_open: boolean }>(r);
+    const s = structured<{
+      event: { id: number; weather: { available: boolean; rain_probability: number } };
+      registration_open: boolean;
+    }>(r);
     expect(s.event.id).toBe(ev.id);
     expect(s.event.weather.available).toBe(true);
     expect(text(r)).toContain('Weather:');
@@ -200,8 +260,13 @@ describe('register_for_event', () => {
     const env = makeEnv();
     const student = env.principal('student');
     const c = await open(env, 'student');
-    const ev = findEvent(env, (e) => e.registered < e.capacity && !env.deps.repos.isRegistered(e.id, student.userId));
-    const r1 = structured<{ status: string; seats_left: number }>(await c.callTool({ name: 'register_for_event', arguments: { event_id: ev.id } }));
+    const ev = findEvent(
+      env,
+      (e) => e.registered < e.capacity && !env.deps.repos.isRegistered(e.id, student.userId),
+    );
+    const r1 = structured<{ status: string; seats_left: number }>(
+      await c.callTool({ name: 'register_for_event', arguments: { event_id: ev.id } }),
+    );
     expect(r1.status).toBe('registered');
     expect(r1.seats_left).toBe(ev.capacity - ev.registered - 1);
     const r2 = await c.callTool({ name: 'register_for_event', arguments: { event_id: ev.id } });
@@ -223,8 +288,12 @@ describe('register_for_event', () => {
     const env = makeEnv();
     const c = await open(env, 'student');
     const past = env.deps.repos.searchEvents({ to: NOW.toISOString(), limit: 1, offset: 0 }).rows[0]!;
-    expect(text(await c.callTool({ name: 'register_for_event', arguments: { event_id: past.id } }))).toMatch(/closed|already registered/);
-    expect(text(await c.callTool({ name: 'register_for_event', arguments: { event_id: 424242 } }))).toMatch(/NOT_FOUND/);
+    expect(text(await c.callTool({ name: 'register_for_event', arguments: { event_id: past.id } }))).toMatch(
+      /closed|already registered/,
+    );
+    expect(text(await c.callTool({ name: 'register_for_event', arguments: { event_id: 424242 } }))).toMatch(
+      /NOT_FOUND/,
+    );
   });
 
   it('admins may register another user', async () => {
@@ -232,7 +301,10 @@ describe('register_for_event', () => {
     const c = await open(env, 'admin');
     const ev = findEvent(env, (e) => e.registered < e.capacity && !env.deps.repos.isRegistered(e.id, 23));
     const r = await c.callTool({ name: 'register_for_event', arguments: { event_id: ev.id, user_id: 23 } });
-    expect(structured<{ status: string; user_id: number }>(r)).toMatchObject({ status: 'registered', user_id: 23 });
+    expect(structured<{ status: string; user_id: number }>(r)).toMatchObject({
+      status: 'registered',
+      user_id: 23,
+    });
   });
 });
 
@@ -243,10 +315,18 @@ describe('suggest_best_slot', () => {
     // Sports Ground (outdoor, id 7). Day+1 has 90% rain, day+2 has 0%.
     const r = await c.callTool({
       name: 'suggest_best_slot',
-      arguments: { venue_id: 7, duration_minutes: 120, date_from: addDays(today, 1), date_to: addDays(today, 3) },
+      arguments: {
+        venue_id: 7,
+        duration_minutes: 120,
+        date_from: addDays(today, 1),
+        date_to: addDays(today, 3),
+      },
     });
     expect(r.isError).toBeFalsy();
-    const s = structured<{ weather_available: boolean; slots: Array<{ starts_at: string; score: number; rain_probability: number }> }>(r);
+    const s = structured<{
+      weather_available: boolean;
+      slots: Array<{ starts_at: string; score: number; rain_probability: number }>;
+    }>(r);
     expect(s.weather_available).toBe(true);
     expect(s.slots.length).toBeGreaterThan(0);
     expect(localDate(s.slots[0]!.starts_at, TZ)).toBe(addDays(today, 2));
@@ -261,7 +341,15 @@ describe('suggest_best_slot', () => {
   it('still suggests slots when the weather API fails', async () => {
     const env = makeEnv({ weather: 'http500' });
     const c = await open(env, 'organizer');
-    const r = await c.callTool({ name: 'suggest_best_slot', arguments: { venue_id: 6, duration_minutes: 60, date_from: addDays(today, 1), date_to: addDays(today, 2) } });
+    const r = await c.callTool({
+      name: 'suggest_best_slot',
+      arguments: {
+        venue_id: 6,
+        duration_minutes: 60,
+        date_from: addDays(today, 1),
+        date_to: addDays(today, 2),
+      },
+    });
     expect(r.isError).toBeFalsy();
     const s = structured<{ weather_available: boolean; weather_note: string; slots: unknown[] }>(r);
     expect(s.weather_available).toBe(false);
@@ -272,7 +360,16 @@ describe('suggest_best_slot', () => {
   it('never suggests a slot that overlaps an existing booking', async () => {
     const env = makeEnv();
     const c = await open(env, 'organizer');
-    const r = await c.callTool({ name: 'suggest_best_slot', arguments: { venue_id: 1, duration_minutes: 180, date_from: addDays(today, 1), date_to: addDays(today, 14), limit: 10 } });
+    const r = await c.callTool({
+      name: 'suggest_best_slot',
+      arguments: {
+        venue_id: 1,
+        duration_minutes: 180,
+        date_from: addDays(today, 1),
+        date_to: addDays(today, 14),
+        limit: 10,
+      },
+    });
     for (const s of structured<{ slots: Array<{ starts_at: string; ends_at: string }> }>(r).slots) {
       expect(env.deps.repos.findVenueConflicts(1, s.starts_at, s.ends_at)).toHaveLength(0);
     }
@@ -288,7 +385,11 @@ describe('suggest_best_slot', () => {
       { venue_id: 999, duration_minutes: 60, date_from: today, date_to: today },
       { venue_id: 1, duration_minutes: 60, date_from: addDays(today, -10), date_to: addDays(today, -5) },
     ];
-    for (const args of bad) expect((await c.callTool({ name: 'suggest_best_slot', arguments: args })).isError, JSON.stringify(args)).toBe(true);
+    for (const args of bad)
+      expect(
+        (await c.callTool({ name: 'suggest_best_slot', arguments: args })).isError,
+        JSON.stringify(args),
+      ).toBe(true);
   });
 });
 
@@ -310,7 +411,13 @@ describe('create_event', () => {
     const c = await open(env, 'organizer');
     const args = base();
     // make sure the slot is free in the seed
-    expect(env.deps.repos.findVenueConflicts(5, args.starts_at, new Date(Date.parse(args.starts_at) + 3600e3).toISOString())).toHaveLength(0);
+    expect(
+      env.deps.repos.findVenueConflicts(
+        5,
+        args.starts_at,
+        new Date(Date.parse(args.starts_at) + 3600e3).toISOString(),
+      ),
+    ).toHaveLength(0);
     const r = await c.callTool({ name: 'create_event', arguments: args });
     expect(r.isError, text(r)).toBeFalsy();
     const ev = structured<{ event: { id: number; organizer: { id: number }; outdoor: boolean } }>(r).event;
@@ -328,7 +435,13 @@ describe('create_event', () => {
     });
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/CONFLICT: .*already booked/);
-    const err = structured<{ error: { conflicts: Array<{ id: number }>; alternative_slots: unknown[]; alternative_venues: unknown[] } }>(r).error;
+    const err = structured<{
+      error: {
+        conflicts: Array<{ id: number }>;
+        alternative_slots: unknown[];
+        alternative_venues: unknown[];
+      };
+    }>(r).error;
     expect(err.conflicts.map((x) => x.id)).toContain(existing.id);
     expect(err.alternative_slots.length).toBeGreaterThan(0);
     expect(err.alternative_venues.length).toBeGreaterThan(0);
@@ -365,12 +478,16 @@ describe('event_analytics', () => {
   it('organizers see only their own events; admins see all', async () => {
     const env = makeEnv();
     const org = env.principal('organizer');
-    const o = structured<{ scope: string; events: Array<{ id: number }>; totals: { events: number; fill_rate: number } }>(
-      await (await open(env, 'organizer')).callTool({ name: 'event_analytics', arguments: {} }),
-    );
-    const a = structured<{ scope: string; totals: { events: number }; top_categories: Array<{ category: string }> }>(
-      await (await open(env, 'admin')).callTool({ name: 'event_analytics', arguments: {} }),
-    );
+    const o = structured<{
+      scope: string;
+      events: Array<{ id: number }>;
+      totals: { events: number; fill_rate: number };
+    }>(await (await open(env, 'organizer')).callTool({ name: 'event_analytics', arguments: {} }));
+    const a = structured<{
+      scope: string;
+      totals: { events: number };
+      top_categories: Array<{ category: string }>;
+    }>(await (await open(env, 'admin')).callTool({ name: 'event_analytics', arguments: {} }));
     expect(o.scope).toBe('own');
     expect(a.scope).toBe('all');
     expect(o.totals.events).toBeGreaterThan(0);
@@ -385,7 +502,9 @@ describe('event_analytics', () => {
     const env = makeEnv();
     const org = env.principal('organizer');
     const other = findEvent(env, (e) => e.organizer_id !== org.userId);
-    const r = await (await open(env, 'organizer')).callTool({ name: 'event_analytics', arguments: { event_id: other.id } });
+    const r = await (
+      await open(env, 'organizer')
+    ).callTool({ name: 'event_analytics', arguments: { event_id: other.id } });
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/FORBIDDEN/);
   });
@@ -393,8 +512,13 @@ describe('event_analytics', () => {
   it('validates input', async () => {
     const env = makeEnv();
     const c = await open(env, 'admin');
-    expect((await c.callTool({ name: 'event_analytics', arguments: { event_id: 999999 } })).isError).toBe(true);
-    expect((await c.callTool({ name: 'event_analytics', arguments: { from: '2026-12-31', to: '2026-12-01' } })).isError).toBe(true);
+    expect((await c.callTool({ name: 'event_analytics', arguments: { event_id: 999999 } })).isError).toBe(
+      true,
+    );
+    expect(
+      (await c.callTool({ name: 'event_analytics', arguments: { from: '2026-12-31', to: '2026-12-01' } }))
+        .isError,
+    ).toBe(true);
     expect((await c.callTool({ name: 'event_analytics', arguments: { foo: 1 } })).isError).toBe(true);
   });
 });

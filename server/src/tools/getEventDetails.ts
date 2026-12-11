@@ -46,7 +46,11 @@ export function registerGetEventDetails(server: McpServer, deps: AppDeps, princi
           `Description: ${JSON.stringify(event.description)}`,
           `Organizer: ${event.organizer.name}`,
           weatherLine,
-          registered_by_me ? 'You are registered.' : registration_open ? 'Registration is open.' : 'Registration is closed.',
+          registered_by_me
+            ? 'You are registered.'
+            : registration_open
+              ? 'Registration is open.'
+              : 'Registration is closed.',
         ].join('\n'),
         structured: { event, registered_by_me, registration_open },
       };

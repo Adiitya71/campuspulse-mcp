@@ -73,7 +73,11 @@ export class WeatherService {
     const days = await this.forecast(lat, lon);
     if ('error' in days) return { available: false, reason: days.error };
     const f = days.get(day);
-    if (!f) return { available: false, reason: `No forecast for ${day} (Open-Meteo covers the next ${FORECAST_DAYS} days).` };
+    if (!f)
+      return {
+        available: false,
+        reason: `No forecast for ${day} (Open-Meteo covers the next ${FORECAST_DAYS} days).`,
+      };
     return { available: true, date: day, ...describe(f), source: 'open-meteo' };
   }
 
@@ -128,7 +132,8 @@ export class WeatherService {
         );
         return { expires: this.now() + (this.opts.cacheTtlMs ?? 10 * 60_000), value: map };
       } catch (err) {
-        lastError = err instanceof Error ? (err.name === 'TimeoutError' ? 'timeout' : err.message) : String(err);
+        lastError =
+          err instanceof Error ? (err.name === 'TimeoutError' ? 'timeout' : err.message) : String(err);
         logger.warn('open-meteo request failed', { attempt: i + 1, error: lastError });
       }
     }
@@ -139,10 +144,21 @@ export class WeatherService {
   }
 }
 
-function describe(f: DayForecast): { rain_probability: number | null; temp_min_c: number | null; temp_max_c: number | null; summary: string } {
+function describe(f: DayForecast): {
+  rain_probability: number | null;
+  temp_min_c: number | null;
+  temp_max_c: number | null;
+  summary: string;
+} {
   const rain = f.rain;
   const label =
-    rain === null ? 'Rain chance unknown' : rain >= 60 ? 'Rain likely' : rain >= 30 ? 'Chance of rain' : 'Mostly dry';
+    rain === null
+      ? 'Rain chance unknown'
+      : rain >= 60
+        ? 'Rain likely'
+        : rain >= 30
+          ? 'Chance of rain'
+          : 'Mostly dry';
   const temps = f.tmin !== null && f.tmax !== null ? `, ${Math.round(f.tmin)}-${Math.round(f.tmax)} °C` : '';
   return {
     rain_probability: rain,

@@ -7,12 +7,27 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-interface Assertion { fullName: string; title: string; ancestorTitles: string[]; status: string; duration?: number }
-interface Report { numTotalTests: number; numPassedTests: number; numFailedTests: number; testResults: Array<{ name: string; assertionResults: Assertion[] }> }
+interface Assertion {
+  fullName: string;
+  title: string;
+  ancestorTitles: string[];
+  status: string;
+  duration?: number;
+}
+interface Report {
+  numTotalTests: number;
+  numPassedTests: number;
+  numFailedTests: number;
+  testResults: Array<{ name: string; assertionResults: Assertion[] }>;
+}
 
 const out = path.join(os.tmpdir(), `campuspulse-vitest-${process.pid}.json`);
 try {
-  execFileSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--reporter=json', `--outputFile=${out}`], { stdio: 'ignore' });
+  execFileSync(
+    process.execPath,
+    ['node_modules/vitest/vitest.mjs', 'run', '--reporter=json', `--outputFile=${out}`],
+    { stdio: 'ignore' },
+  );
 } catch {
   /* failures are reported below */
 }
@@ -33,7 +48,9 @@ for (const f of r.testResults) {
   f.assertionResults.forEach((a, i) => {
     const status = a.status === 'passed' ? 'PASS' : a.status.toUpperCase();
     const cell = (s: string) => s.replace(/\|/g, '\\|');
-    lines.push(`| ${i + 1} | ${cell(a.ancestorTitles.join(' › '))} | ${cell(a.title)} | ${status} | ${Math.round(a.duration ?? 0)} |`);
+    lines.push(
+      `| ${i + 1} | ${cell(a.ancestorTitles.join(' › '))} | ${cell(a.title)} | ${status} | ${Math.round(a.duration ?? 0)} |`,
+    );
   });
   lines.push('');
 }

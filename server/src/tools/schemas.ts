@@ -30,8 +30,15 @@ export const IsoDate = z
 export const IsoDateOrDateTime = z
   .string()
   .max(40)
-  .refine((s) => ISO_DATE.test(s) || ISO_DATETIME.test(s), 'must be an ISO date (2026-12-20) or date-time with offset')
-  .refine((s) => isCalendarDate(s.slice(0, 10)) && !Number.isNaN(Date.parse(ISO_DATE.test(s) ? s + 'T00:00:00Z' : s)), 'is not a real date');
+  .refine(
+    (s) => ISO_DATE.test(s) || ISO_DATETIME.test(s),
+    'must be an ISO date (2026-12-20) or date-time with offset',
+  )
+  .refine(
+    (s) =>
+      isCalendarDate(s.slice(0, 10)) && !Number.isNaN(Date.parse(ISO_DATE.test(s) ? s + 'T00:00:00Z' : s)),
+    'is not a real date',
+  );
 
 export const Category = z.enum(CATEGORIES);
 

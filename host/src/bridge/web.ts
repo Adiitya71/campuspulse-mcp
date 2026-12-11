@@ -9,9 +9,30 @@ import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/
 import type { CallToolResult, JSONRPCMessage, Transport } from '@modelcontextprotocol/client';
 
 type Role = 'student' | 'organizer' | 'admin';
-interface Step { tool: string; args: Record<string, unknown>; result: CallToolResult; uiResourceUri?: string; ms: number }
-interface Config { roles: Array<{ role: Role; name: string; userId: number }>; llm: string; transport: string; sandboxOrigin: string }
-interface LogEntry { seq?: number; dir: 'in' | 'out'; role: string; transport: string; kind: string; method?: string; id?: string | number; ms?: number; message: unknown }
+interface Step {
+  tool: string;
+  args: Record<string, unknown>;
+  result: CallToolResult;
+  uiResourceUri?: string;
+  ms: number;
+}
+interface Config {
+  roles: Array<{ role: Role; name: string; userId: number }>;
+  llm: string;
+  transport: string;
+  sandboxOrigin: string;
+}
+interface LogEntry {
+  seq?: number;
+  dir: 'in' | 'out';
+  role: string;
+  transport: string;
+  kind: string;
+  method?: string;
+  id?: string | number;
+  ms?: number;
+  message: unknown;
+}
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -22,15 +43,41 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 };
 
 const SUGGESTIONS: Record<Role, string[]> = {
-  student: ['Find tech events', 'Register me for the garba night', 'Tell me about event #13', 'Show registration analytics'],
-  organizer: ['Best slot for a 2h event at the Central Lawn', 'Show registration analytics', 'Find sports events'],
-  admin: ['Show registration analytics', 'Find placement events', 'Best slot for a 3h event at the Sports Ground'],
+  student: [
+    'Find tech events',
+    'Register me for the garba night',
+    'Tell me about event #13',
+    'Show registration analytics',
+  ],
+  organizer: [
+    'Best slot for a 2h event at the Central Lawn',
+    'Show registration analytics',
+    'Find sports events',
+  ],
+  admin: [
+    'Show registration analytics',
+    'Find placement events',
+    'Best slot for a 3h event at the Sports Ground',
+  ],
 };
 
-const state = { sessionId: '', role: 'student' as Role, cfg: null as Config | null, theme: (localStorage.getItem('cp-theme') as 'light' | 'dark' | null) ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), bridges: new Set<AppBridge>() };
+const state = {
+  sessionId: '',
+  role: 'student' as Role,
+  cfg: null as Config | null,
+  theme:
+    (localStorage.getItem('cp-theme') as 'light' | 'dark' | null) ??
+    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+  bridges: new Set<AppBridge>(),
+};
 
 async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(
+    path,
+    body === undefined
+      ? {}
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+  );
   const data = (await res.json()) as T & { error?: string };
   if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
   return data;
@@ -48,12 +95,17 @@ function logEntry(e: LogEntry): void {
   sum.append(
     el('span', e.dir === 'out' ? 'dir-out' : 'dir-in', e.dir === 'out' ? '→' : '←'),
     el('span', 'tag', e.transport === 'postMessage' ? 'bridge' : `${e.role}`),
-    el('span', 'method', `${e.method ?? (e.kind === 'error' ? 'error' : 'result')}${e.id !== undefined ? ` #${e.id}` : ''}`),
+    el(
+      'span',
+      'method',
+      `${e.method ?? (e.kind === 'error' ? 'error' : 'result')}${e.id !== undefined ? ` #${e.id}` : ''}`,
+    ),
     el('span', 'ms', e.ms !== undefined ? `${e.ms} ms` : ''),
   );
   det.append(sum);
   det.addEventListener('toggle', () => {
-    if (det.open && det.childElementCount === 1) det.append(el('pre', '', JSON.stringify(e.message, null, 2)));
+    if (det.open && det.childElementCount === 1)
+      det.append(el('pre', '', JSON.stringify(e.message, null, 2)));
   });
   li.append(det);
   applyFilter(li, isNotif);
@@ -66,7 +118,11 @@ function applyFilter(li: HTMLElement, isNotif = li.dataset.kind === 'notificatio
   const showNotifs = $<HTMLInputElement>('show-notifs').checked;
   li.hidden = (!showBridge && li.dataset.transport === 'postMessage') || (!showNotifs && isNotif);
 }
-['show-bridge', 'show-notifs'].forEach((id) => $(id).addEventListener('change', () => log.querySelectorAll('li').forEach((li) => applyFilter(li as HTMLElement))));
+['show-bridge', 'show-notifs'].forEach((id) =>
+  $(id).addEventListener('change', () =>
+    log.querySelectorAll('li').forEach((li) => applyFilter(li as HTMLElement)),
+  ),
+);
 $('clear-inspector').addEventListener('click', () => (log.textContent = ''));
 $('toggle-inspector').addEventListener('click', (e) => {
   const layout = document.querySelector('.layout')!;
@@ -102,7 +158,15 @@ class LoggedTransport implements Transport {
 function describe(dir: 'in' | 'out', m: JSONRPCMessage): LogEntry {
   const x = m as { id?: string | number; method?: string; error?: unknown };
   const kind = x.method ? (x.id !== undefined ? 'request' : 'notification') : x.error ? 'error' : 'response';
-  return { dir, role: state.role, transport: 'postMessage', kind, ...(x.method ? { method: x.method } : {}), ...(x.id !== undefined ? { id: x.id } : {}), message: m };
+  return {
+    dir,
+    role: state.role,
+    transport: 'postMessage',
+    kind,
+    ...(x.method ? { method: x.method } : {}),
+    ...(x.id !== undefined ? { id: x.id } : {}),
+    message: m,
+  };
 }
 
 // ---------------- UI resources in the sandbox ----------------
@@ -112,16 +176,32 @@ async function mountView(container: HTMLElement, step: Step): Promise<void> {
   frame.title = `${step.tool} view`;
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
   try {
-    const { html, meta } = await api<{ html: string; meta?: { ui?: { csp?: Record<string, string[]> } } }>('/api/ui', { sessionId: state.sessionId, uri: step.uiResourceUri });
+    const { html, meta } = await api<{ html: string; meta?: { ui?: { csp?: Record<string, string[]> } } }>(
+      '/api/ui',
+      { sessionId: state.sessionId, uri: step.uiResourceUri },
+    );
     const bridge = new AppBridge(
       null,
       { name: 'CampusPulse Host', version: '1.0.0' },
       { serverTools: {}, openLinks: {}, logging: {}, message: { text: {} } },
-      { hostContext: { theme: state.theme, displayMode: 'inline', locale: navigator.language, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, platform: 'web' } },
+      {
+        hostContext: {
+          theme: state.theme,
+          displayMode: 'inline',
+          locale: navigator.language,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          platform: 'web',
+        },
+      },
     );
     state.bridges.add(bridge);
     // callServerTool from the view -> host backend -> MCP server (same role, same API key, same RBAC).
-    bridge.oncalltool = (params) => api<CallToolResult>('/api/tool-call', { sessionId: state.sessionId, name: params.name, arguments: params.arguments ?? {} });
+    bridge.oncalltool = (params) =>
+      api<CallToolResult>('/api/tool-call', {
+        sessionId: state.sessionId,
+        name: params.name,
+        arguments: params.arguments ?? {},
+      });
     bridge.onsizechange = ({ height }) => {
       if (height) frame.style.height = `${Math.min(Math.max(height + 2, 160), 900)}px`;
     };
@@ -131,11 +211,16 @@ async function mountView(container: HTMLElement, step: Step): Promise<void> {
       return {};
     };
     bridge.onopenlink = async ({ url }) => {
-      if (/^https:\/\//.test(url) && confirm(`Open external link?\n${url}`)) window.open(url, '_blank', 'noopener,noreferrer');
+      if (/^https:\/\//.test(url) && confirm(`Open external link?\n${url}`))
+        window.open(url, '_blank', 'noopener,noreferrer');
       return {};
     };
     bridge.addEventListener('sandboxready', () => {
-      void bridge.sendSandboxResourceReady({ html, sandbox: 'allow-scripts', ...(meta?.ui?.csp ? { csp: meta.ui.csp } : {}) });
+      void bridge.sendSandboxResourceReady({
+        html,
+        sandbox: 'allow-scripts',
+        ...(meta?.ui?.csp ? { csp: meta.ui.csp } : {}),
+      });
     });
     bridge.addEventListener('initialized', () => {
       void bridge.sendToolInput({ arguments: step.args });
@@ -144,7 +229,9 @@ async function mountView(container: HTMLElement, step: Step): Promise<void> {
     container.append(frame, label);
     const sandbox = new URL('/sandbox.html', state.cfg!.sandboxOrigin);
     sandbox.searchParams.set('host', location.origin);
-    await bridge.connect(new LoggedTransport(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!)));
+    await bridge.connect(
+      new LoggedTransport(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!)),
+    );
     frame.src = sandbox.toString();
   } catch (err) {
     container.append(el('div', 'view-label', `Could not render view: ${(err as Error).message}`));
@@ -164,7 +251,13 @@ function stepCard(s: Step): HTMLElement {
   const d = el('details', 'step');
   const sum = el('summary');
   const err = s.result.isError === true;
-  sum.append(el('span', '', '🔧'), el('span', 'tool', s.tool), el('span', 'muted', JSON.stringify(s.args)), el('span', err ? 'err' : 'ok', err ? 'error' : 'ok'), el('span', 'muted', `${s.ms} ms`));
+  sum.append(
+    el('span', '', '🔧'),
+    el('span', 'tool', s.tool),
+    el('span', 'muted', JSON.stringify(s.args)),
+    el('span', err ? 'err' : 'ok', err ? 'error' : 'ok'),
+    el('span', 'muted', `${s.ms} ms`),
+  );
   d.append(sum);
   d.addEventListener('toggle', () => {
     if (d.open && d.childElementCount === 1) d.append(el('pre', '', JSON.stringify(s.result, null, 2)));
@@ -181,7 +274,10 @@ async function send(text: string): Promise<void> {
   messages.append(li);
   messages.scrollTop = messages.scrollHeight;
   try {
-    const out = await api<{ reply: string; steps: Step[]; error?: string }>('/api/chat', { sessionId: state.sessionId, message: text });
+    const out = await api<{ reply: string; steps: Step[]; error?: string }>('/api/chat', {
+      sessionId: state.sessionId,
+      message: text,
+    });
     typing.remove();
     if (out.steps.length) {
       const steps = el('div', 'steps');
@@ -221,7 +317,9 @@ function renderSuggestions(): void {
 }
 
 async function startSession(role: Role): Promise<void> {
-  const s = await api<{ sessionId: string; role: Role; user: { name: string; id: number } }>('/api/session', { role });
+  const s = await api<{ sessionId: string; role: Role; user: { name: string; id: number } }>('/api/session', {
+    role,
+  });
   state.sessionId = s.sessionId;
   state.role = s.role;
   localStorage.setItem('cp-role', role);
@@ -230,7 +328,9 @@ async function startSession(role: Role): Promise<void> {
   state.bridges.forEach((b) => void b.teardownResource({}).catch(() => undefined));
   state.bridges.clear();
   const hello = el('li', 'msg assistant');
-  hello.append(el('div', 'bubble', `Hi ${s.user.name}! You are signed in as ${role}. Try one of the suggestions below.`));
+  hello.append(
+    el('div', 'bubble', `Hi ${s.user.name}! You are signed in as ${role}. Try one of the suggestions below.`),
+  );
   messages.append(hello);
   renderSuggestions();
 }

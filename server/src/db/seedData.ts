@@ -36,35 +36,199 @@ const VENUES = [
 ] as const;
 
 const STUDENTS = [
-  'Aarav Shah', 'Diya Patil', 'Vihaan Joshi', 'Isha Nair', 'Arjun Mehta', 'Saanvi Kulkarni', 'Kabir Singh',
-  'Myra Gupta', 'Reyansh Rao', 'Anika Pillai', 'Aditya Sawant', 'Tara Menon', 'Ishaan Chavan', 'Kiara Das',
-  'Vivaan Reddy', 'Navya Bhat', 'Atharv Jadhav', 'Riya Fernandes', 'Krish Malhotra', 'Zara Qureshi',
+  'Aarav Shah',
+  'Diya Patil',
+  'Vihaan Joshi',
+  'Isha Nair',
+  'Arjun Mehta',
+  'Saanvi Kulkarni',
+  'Kabir Singh',
+  'Myra Gupta',
+  'Reyansh Rao',
+  'Anika Pillai',
+  'Aditya Sawant',
+  'Tara Menon',
+  'Ishaan Chavan',
+  'Kiara Das',
+  'Vivaan Reddy',
+  'Navya Bhat',
+  'Atharv Jadhav',
+  'Riya Fernandes',
+  'Krish Malhotra',
+  'Zara Qureshi',
 ];
 
 /** [title, description, category, preferred venue names, duration minutes, capacity] */
 type Tpl = [string, string, Category, string[], number, number];
 const TEMPLATES: Tpl[] = [
-  ['Intro to Rust Workshop', 'Hands-on session on ownership, borrowing and building a CLI tool in Rust.', 'workshop', ['Computer Lab 3'], 180, 55],
-  ['HackNight 24h Kickoff', 'Opening ceremony and team formation for the campus hackathon.', 'tech', ['Main Auditorium'], 120, 400],
-  ['Cloud Careers Talk', 'Alumni from cloud companies talk about SRE and platform engineering roles.', 'placement', ['Seminar Hall A'], 90, 110],
-  ['Inter-College Football Final', 'Final match of the inter-college football league. Bring your college colours!', 'sports', ['Sports Ground'], 150, 900],
-  ['Garba Night', 'Traditional dance night with live dhol. Ethnic wear encouraged.', 'cultural', ['Central Lawn', 'Open Air Theatre'], 180, 450],
-  ['Resume Clinic', 'Placement cell reviews your resume one-to-one. Bring a printed copy.', 'placement', ['Library Conference Room'], 120, 35],
-  ['Machine Learning Study Jam', 'Guided study session on gradient boosting and model evaluation.', 'workshop', ['Computer Lab 3', 'Seminar Hall B'], 150, 50],
-  ['Open Mic Evening', 'Poetry, stand-up and acoustic music. Sign up at the venue.', 'cultural', ['Open Air Theatre'], 120, 300],
-  ['Cricket Tournament: League Day', 'Box-cricket league matches between departments.', 'sports', ['Sports Ground'], 240, 600],
-  ['Web Security 101', 'OWASP Top 10 with live demos of XSS and SQL injection in a lab environment.', 'tech', ['Seminar Hall A', 'Seminar Hall B'], 120, 100],
-  ['Photography Walk', 'Golden-hour photo walk around the campus lawns with the Photo Club.', 'cultural', ['Central Lawn'], 120, 60],
-  ['Mock Interview Day', 'Technical mock interviews with industry volunteers.', 'placement', ['Seminar Hall B', 'Seminar Hall A'], 240, 80],
-  ['Yoga at Sunrise', 'Morning yoga session for all levels. Mats provided.', 'sports', ['Central Lawn'], 60, 120],
-  ['Robotics Club Demo Day', 'Line-followers, robotic arms and a drone show.', 'tech', ['Main Auditorium', 'Open Air Theatre'], 150, 350],
-  ['Figma for Beginners', 'Design your first mobile app screen in Figma.', 'workshop', ['Computer Lab 3'], 120, 45],
-  ['Classical Music Recital', 'Hindustani vocal recital by the music society.', 'cultural', ['Main Auditorium'], 120, 500],
-  ['Basketball 3x3 Cup', 'Fast 3x3 basketball games, register as a team of three.', 'sports', ['Sports Ground'], 180, 200],
-  ['Product Management Panel', 'PMs from startups discuss how they broke into product roles.', 'placement', ['Seminar Hall A'], 90, 115],
-  ['Git and GitHub Bootcamp', 'Branches, pull requests and resolving merge conflicts.', 'workshop', ['Computer Lab 3'], 150, 55],
-  ['Street Play Festival', 'Nukkad natak performances on social themes by drama clubs.', 'cultural', ['Open Air Theatre', 'Central Lawn'], 150, 350],
-  ['AI Ethics Debate', 'Oxford-style debate: should AI-generated work be allowed in exams?', 'tech', ['Seminar Hall B'], 90, 95],
+  [
+    'Intro to Rust Workshop',
+    'Hands-on session on ownership, borrowing and building a CLI tool in Rust.',
+    'workshop',
+    ['Computer Lab 3'],
+    180,
+    55,
+  ],
+  [
+    'HackNight 24h Kickoff',
+    'Opening ceremony and team formation for the campus hackathon.',
+    'tech',
+    ['Main Auditorium'],
+    120,
+    400,
+  ],
+  [
+    'Cloud Careers Talk',
+    'Alumni from cloud companies talk about SRE and platform engineering roles.',
+    'placement',
+    ['Seminar Hall A'],
+    90,
+    110,
+  ],
+  [
+    'Inter-College Football Final',
+    'Final match of the inter-college football league. Bring your college colours!',
+    'sports',
+    ['Sports Ground'],
+    150,
+    900,
+  ],
+  [
+    'Garba Night',
+    'Traditional dance night with live dhol. Ethnic wear encouraged.',
+    'cultural',
+    ['Central Lawn', 'Open Air Theatre'],
+    180,
+    450,
+  ],
+  [
+    'Resume Clinic',
+    'Placement cell reviews your resume one-to-one. Bring a printed copy.',
+    'placement',
+    ['Library Conference Room'],
+    120,
+    35,
+  ],
+  [
+    'Machine Learning Study Jam',
+    'Guided study session on gradient boosting and model evaluation.',
+    'workshop',
+    ['Computer Lab 3', 'Seminar Hall B'],
+    150,
+    50,
+  ],
+  [
+    'Open Mic Evening',
+    'Poetry, stand-up and acoustic music. Sign up at the venue.',
+    'cultural',
+    ['Open Air Theatre'],
+    120,
+    300,
+  ],
+  [
+    'Cricket Tournament: League Day',
+    'Box-cricket league matches between departments.',
+    'sports',
+    ['Sports Ground'],
+    240,
+    600,
+  ],
+  [
+    'Web Security 101',
+    'OWASP Top 10 with live demos of XSS and SQL injection in a lab environment.',
+    'tech',
+    ['Seminar Hall A', 'Seminar Hall B'],
+    120,
+    100,
+  ],
+  [
+    'Photography Walk',
+    'Golden-hour photo walk around the campus lawns with the Photo Club.',
+    'cultural',
+    ['Central Lawn'],
+    120,
+    60,
+  ],
+  [
+    'Mock Interview Day',
+    'Technical mock interviews with industry volunteers.',
+    'placement',
+    ['Seminar Hall B', 'Seminar Hall A'],
+    240,
+    80,
+  ],
+  [
+    'Yoga at Sunrise',
+    'Morning yoga session for all levels. Mats provided.',
+    'sports',
+    ['Central Lawn'],
+    60,
+    120,
+  ],
+  [
+    'Robotics Club Demo Day',
+    'Line-followers, robotic arms and a drone show.',
+    'tech',
+    ['Main Auditorium', 'Open Air Theatre'],
+    150,
+    350,
+  ],
+  [
+    'Figma for Beginners',
+    'Design your first mobile app screen in Figma.',
+    'workshop',
+    ['Computer Lab 3'],
+    120,
+    45,
+  ],
+  [
+    'Classical Music Recital',
+    'Hindustani vocal recital by the music society.',
+    'cultural',
+    ['Main Auditorium'],
+    120,
+    500,
+  ],
+  [
+    'Basketball 3x3 Cup',
+    'Fast 3x3 basketball games, register as a team of three.',
+    'sports',
+    ['Sports Ground'],
+    180,
+    200,
+  ],
+  [
+    'Product Management Panel',
+    'PMs from startups discuss how they broke into product roles.',
+    'placement',
+    ['Seminar Hall A'],
+    90,
+    115,
+  ],
+  [
+    'Git and GitHub Bootcamp',
+    'Branches, pull requests and resolving merge conflicts.',
+    'workshop',
+    ['Computer Lab 3'],
+    150,
+    55,
+  ],
+  [
+    'Street Play Festival',
+    'Nukkad natak performances on social themes by drama clubs.',
+    'cultural',
+    ['Open Air Theatre', 'Central Lawn'],
+    150,
+    350,
+  ],
+  [
+    'AI Ethics Debate',
+    'Oxford-style debate: should AI-generated work be allowed in exams?',
+    'tech',
+    ['Seminar Hall B'],
+    90,
+    95,
+  ],
 ];
 
 /**
@@ -95,7 +259,13 @@ export function seedDatabase(
     for (const v of VENUES) {
       venueIds.set(
         v.name,
-        repos.insertVenue({ name: v.name, indoor: v.indoor, capacity: v.capacity, lat: opts.lat + v.dLat, lon: opts.lon + v.dLon }),
+        repos.insertVenue({
+          name: v.name,
+          indoor: v.indoor,
+          capacity: v.capacity,
+          lat: opts.lat + v.dLat,
+          lon: opts.lon + v.dLon,
+        }),
       );
     }
 
@@ -110,7 +280,8 @@ export function seedDatabase(
         const day = addDays(today, dayOffset + Math.floor(attempt / startMinutes.length));
         const venueName = venueNames[attempt % venueNames.length]!;
         const venue = venueIds.get(venueName)!;
-        const startMin = tpl[0] === 'Yoga at Sunrise' ? 6 * 60 + 30 : startMinutes[(idx + attempt) % startMinutes.length]!;
+        const startMin =
+          tpl[0] === 'Yoga at Sunrise' ? 6 * 60 + 30 : startMinutes[(idx + attempt) % startMinutes.length]!;
         const starts_at = zonedToUtc(day, startMin, opts.timezone);
         const ends_at = new Date(Date.parse(starts_at) + duration * 60_000).toISOString();
         if (booked.some((b) => b.venue === venue && overlaps(b, { starts_at, ends_at }))) continue;
@@ -138,7 +309,7 @@ export function seedDatabase(
     for (let i = 0; i < 42; i++) {
       const tpl = TEMPLATES[i % TEMPLATES.length]!;
       const dayOffset = 1 + ((i * 7 + Math.floor(rand() * 5)) % 30);
-      plan(dayOffset, i >= TEMPLATES.length ? [`${tpl[0]} (Session 2)`, ...tpl.slice(1)] as Tpl : tpl, i);
+      plan(dayOffset, i >= TEMPLATES.length ? ([`${tpl[0]} (Session 2)`, ...tpl.slice(1)] as Tpl) : tpl, i);
     }
 
     // A small event that is exactly full, to demonstrate the "event full" state.

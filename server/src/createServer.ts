@@ -53,7 +53,11 @@ export function resourceVisible(role: Principal['role'], uri: string): boolean {
  * Handlers still re-check the policy on every call (a hidden tool returns FORBIDDEN).
  */
 function installRoleVisibility(server: McpServer, role: Principal['role']): void {
-  const filterList = <K extends string>(method: string, key: K, keep: (item: Record<string, unknown>) => boolean) =>
+  const filterList = <K extends string>(
+    method: string,
+    key: K,
+    keep: (item: Record<string, unknown>) => boolean,
+  ) =>
     server.server.use(method, async (request, ctx, next) => {
       const result = (await next(request, ctx)) as Result & Record<K, Array<Record<string, unknown>>>;
       return Array.isArray(result[key]) ? { ...result, [key]: result[key].filter(keep) } : result;
@@ -61,7 +65,9 @@ function installRoleVisibility(server: McpServer, role: Principal['role']): void
   filterList('tools/list', 'tools', (t) => canUseTool(role, t.name as ToolName));
   filterList('prompts/list', 'prompts', (p) => canUsePrompt(role, p.name as PromptName));
   filterList('resources/list', 'resources', (r) => resourceVisible(role, String(r.uri)));
-  filterList('resources/templates/list', 'resourceTemplates', (r) => resourceVisible(role, String(r.uriTemplate)));
+  filterList('resources/templates/list', 'resourceTemplates', (r) =>
+    resourceVisible(role, String(r.uriTemplate)),
+  );
 }
 
 /**

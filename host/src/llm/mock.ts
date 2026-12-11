@@ -14,13 +14,20 @@ export class MockProvider implements LlmProvider {
   readonly name = 'mock';
 
   async generate(req: LlmRequest): Promise<LlmResponse> {
-    const lastUser = [...req.history].reverse().find((t): t is Extract<Turn, { role: 'user' }> => t.role === 'user');
+    const lastUser = [...req.history]
+      .reverse()
+      .find((t): t is Extract<Turn, { role: 'user' }> => t.role === 'user');
     const msg = (lastUser?.text ?? '').toLowerCase();
     const since = req.history.slice(req.history.lastIndexOf(lastUser!) + 1);
-    const results = since.filter((t): t is Extract<Turn, { role: 'tool' }> => t.role === 'tool').flatMap((t) => t.results);
+    const results = since
+      .filter((t): t is Extract<Turn, { role: 'tool' }> => t.role === 'tool')
+      .flatMap((t) => t.results);
     const has = (name: string) => req.tools.some((t) => t.name === name);
     const call = (name: string, args: Record<string, unknown>): LlmResponse => {
-      if (!has(name)) return { text: `The ${name} tool is not available to your role (${req.context.role}), so I can't do that.` };
+      if (!has(name))
+        return {
+          text: `The ${name} tool is not available to your role (${req.context.role}), so I can't do that.`,
+        };
       const c: FunctionCall = { id: `mock-${results.length + 1}`, name, args };
       return { calls: [c] };
     };
@@ -32,9 +39,14 @@ export class MockProvider implements LlmProvider {
 
     // ---- intent: register ----
     if (/\b(register|sign me up|book me|enrol|enroll)\b/.test(msg)) {
-      if (!results.length) return eventId ? call('register_for_event', { event_id: eventId }) : call('search_events', searchArgs(msg));
+      if (!results.length)
+        return eventId
+          ? call('register_for_event', { event_id: eventId })
+          : call('search_events', searchArgs(msg));
       if (last!.name === 'search_events' && !failed) {
-        const ev = (sc.events as Array<{ id: number; seats_left: number }> | undefined)?.find((e) => e.seats_left > 0);
+        const ev = (sc.events as Array<{ id: number; seats_left: number }> | undefined)?.find(
+          (e) => e.seats_left > 0,
+        );
         if (!ev) return { text: 'I could not find a matching event with free seats.' };
         return call('register_for_event', { event_id: ev.id });
       }
@@ -43,7 +55,8 @@ export class MockProvider implements LlmProvider {
     if (results.length) return { text: summarize(last!.name, sc, failed, last!.response) };
 
     // ---- first step for other intents ----
-    if (/\b(analytics|stats|statistics|fill rate|dashboard|how many (people )?registered)\b/.test(msg)) return call('event_analytics', {});
+    if (/\b(analytics|stats|statistics|fill rate|dashboard|how many (people )?registered)\b/.test(msg))
+      return call('event_analytics', {});
     if (/\b(slot|best time|when should|schedule)\b/.test(msg)) {
       const today = req.context.today;
       return call('suggest_best_slot', {
@@ -53,9 +66,12 @@ export class MockProvider implements LlmProvider {
         date_to: addDays(today, 7),
       });
     }
-    if (eventId && /\b(detail|about|more|weather|info)\b/.test(msg)) return call('get_event_details', { event_id: eventId });
+    if (eventId && /\b(detail|about|more|weather|info)\b/.test(msg))
+      return call('get_event_details', { event_id: eventId });
     if (/\b(hello|hi|help|what can you do)\b/.test(msg) && !/event/.test(msg)) {
-      return { text: `Hi ${req.context.userName}! Ask me to find events, show details for an event (#id), or register you. Tools available to you: ${req.tools.map((t) => t.name).join(', ')}.` };
+      return {
+        text: `Hi ${req.context.userName}! Ask me to find events, show details for an event (#id), or register you. Tools available to you: ${req.tools.map((t) => t.name).join(', ')}.`,
+      };
     }
     return call('search_events', searchArgs(msg));
   }
@@ -63,16 +79,71 @@ export class MockProvider implements LlmProvider {
 
 const CATEGORIES = ['tech', 'cultural', 'sports', 'workshop', 'placement'];
 const VENUES: Array<[RegExp, number]> = [
-  [/auditorium/, 1], [/seminar hall a/, 2], [/seminar hall b/, 3], [/lab/, 4], [/library/, 5],
-  [/lawn/, 6], [/sports ground|ground/, 7], [/open air|theatre|theater/, 8],
+  [/auditorium/, 1],
+  [/seminar hall a/, 2],
+  [/seminar hall b/, 3],
+  [/lab/, 4],
+  [/library/, 5],
+  [/lawn/, 6],
+  [/sports ground|ground/, 7],
+  [/open air|theatre|theater/, 8],
 ];
 const venueFrom = (m: string) => VENUES.find(([re]) => re.test(m))?.[1];
-const STOP = new Set(['find', 'show', 'me', 'events', 'event', 'the', 'a', 'an', 'for', 'any', 'are', 'there', 'what', 'which', 'this', 'next', 'week', 'register', 'sign', 'up', 'book', 'please', 'to', 'in', 'on', 'at', 'of', 'upcoming', 'campus', 'is', 'my', 'i', 'want', 'can', 'you', 'enrol', 'enroll', 'night', 'list', 'all', 'some']);
+const STOP = new Set([
+  'find',
+  'show',
+  'me',
+  'events',
+  'event',
+  'the',
+  'a',
+  'an',
+  'for',
+  'any',
+  'are',
+  'there',
+  'what',
+  'which',
+  'this',
+  'next',
+  'week',
+  'register',
+  'sign',
+  'up',
+  'book',
+  'please',
+  'to',
+  'in',
+  'on',
+  'at',
+  'of',
+  'upcoming',
+  'campus',
+  'is',
+  'my',
+  'i',
+  'want',
+  'can',
+  'you',
+  'enrol',
+  'enroll',
+  'night',
+  'list',
+  'all',
+  'some',
+]);
 
 function searchArgs(msg: string): Record<string, unknown> {
   const category = CATEGORIES.find((c) => msg.includes(c));
-  const words = msg.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w) && w !== category);
-  return { ...(category ? { category } : {}), ...(words.length ? { query: words.slice(0, 2).join(' ') } : {}), page_size: 6 };
+  const words = msg
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !STOP.has(w) && w !== category);
+  return {
+    ...(category ? { category } : {}),
+    ...(words.length ? { query: words.slice(0, 2).join(' ') } : {}),
+    page_size: 6,
+  };
 }
 
 function addDays(d: string, n: number): string {
@@ -80,28 +151,60 @@ function addDays(d: string, n: number): string {
   return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10);
 }
 
-function summarize(tool: string, sc: Record<string, unknown>, failed: boolean, response: Record<string, unknown>): string {
+function summarize(
+  tool: string,
+  sc: Record<string, unknown>,
+  failed: boolean,
+  response: Record<string, unknown>,
+): string {
   if (failed) {
-    const err = (sc.error as { message?: string } | undefined)?.message ?? String(response.text ?? 'unknown error');
+    const err =
+      (sc.error as { message?: string } | undefined)?.message ?? String(response.text ?? 'unknown error');
     return `That didn't work: ${err}`;
   }
   switch (tool) {
     case 'search_events': {
-      const ev = (sc.events as Array<{ id: number; title: string; local_time: string; seats_left: number }>) ?? [];
+      const ev =
+        (sc.events as Array<{ id: number; title: string; local_time: string; seats_left: number }>) ?? [];
       if (!ev.length) return 'I found no matching upcoming events. Try another keyword or category.';
-      return `I found ${sc.total} event(s). Here are the first ${ev.length}:\n` + ev.map((e) => `• #${e.id} ${e.title}: ${e.local_time}, ${e.seats_left} seats left`).join('\n') + '\nAsk me for details (e.g. "tell me about #' + ev[0]!.id + '") or to register.';
+      return (
+        `I found ${sc.total} event(s). Here are the first ${ev.length}:\n` +
+        ev.map((e) => `• #${e.id} ${e.title}: ${e.local_time}, ${e.seats_left} seats left`).join('\n') +
+        '\nAsk me for details (e.g. "tell me about #' +
+        ev[0]!.id +
+        '") or to register.'
+      );
     }
     case 'get_event_details': {
-      const e = sc.event as { id: number; title: string; local_time: string; venue: { name: string }; seats_left: number; weather?: { available: boolean; summary?: string } };
-      const w = e.weather ? (e.weather.available ? ` Weather: ${e.weather.summary}.` : ' Weather forecast unavailable.') : '';
+      const e = sc.event as {
+        id: number;
+        title: string;
+        local_time: string;
+        venue: { name: string };
+        seats_left: number;
+        weather?: { available: boolean; summary?: string };
+      };
+      const w = e.weather
+        ? e.weather.available
+          ? ` Weather: ${e.weather.summary}.`
+          : ' Weather forecast unavailable.'
+        : '';
       return `#${e.id} ${e.title} is on ${e.local_time} at ${e.venue.name}, ${e.seats_left} seats left.${w}`;
     }
     case 'register_for_event':
-      return sc.status === 'registered' ? `Done! You're registered for "${sc.event_title}" (${sc.seats_left} seats left).` : `You were already registered for "${sc.event_title}".`;
+      return sc.status === 'registered'
+        ? `Done! You're registered for "${sc.event_title}" (${sc.seats_left} seats left).`
+        : `You were already registered for "${sc.event_title}".`;
     case 'suggest_best_slot': {
       const slots = (sc.slots as Array<{ local_time: string; score: number; reasons: string[] }>) ?? [];
       const v = sc.venue as { name: string };
-      return slots.length ? `Best slots at ${v.name}:\n` + slots.slice(0, 3).map((s, i) => `${i + 1}. ${s.local_time} (score ${s.score}: ${s.reasons.join(', ')})`).join('\n') : 'No free slot found in that window.';
+      return slots.length
+        ? `Best slots at ${v.name}:\n` +
+            slots
+              .slice(0, 3)
+              .map((s, i) => `${i + 1}. ${s.local_time} (score ${s.score}: ${s.reasons.join(', ')})`)
+              .join('\n')
+        : 'No free slot found in that window.';
     }
     case 'event_analytics': {
       const t = sc.totals as { events: number; registrations: number; fill_rate: number };

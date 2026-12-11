@@ -27,13 +27,17 @@ export function toContents(history: Turn[]): Content[] {
         role: 'model',
         parts: [
           ...(t.text ? [{ text: t.text }] : []),
-          ...(t.calls ?? []).map((c) => ({ functionCall: { ...(c.id ? { id: c.id } : {}), name: c.name, args: c.args } })),
+          ...(t.calls ?? []).map((c) => ({
+            functionCall: { ...(c.id ? { id: c.id } : {}), name: c.name, args: c.args },
+          })),
         ],
       };
     }
     return {
       role: 'user',
-      parts: t.results.map((r) => ({ functionResponse: { ...(r.id ? { id: r.id } : {}), name: r.name, response: r.response } })),
+      parts: t.results.map((r) => ({
+        functionResponse: { ...(r.id ? { id: r.id } : {}), name: r.name, response: r.response },
+      })),
     };
   });
 }
@@ -42,7 +46,10 @@ export function toContents(history: Turn[]): Content[] {
 export class GeminiProvider implements LlmProvider {
   readonly name: string;
   private readonly ai: GoogleGenAI;
-  constructor(apiKey: string, private readonly model: string) {
+  constructor(
+    apiKey: string,
+    private readonly model: string,
+  ) {
     this.ai = new GoogleGenAI({ apiKey });
     this.name = `gemini:${model}`;
   }
@@ -56,7 +63,11 @@ export class GeminiProvider implements LlmProvider {
         tools: req.tools.length ? [{ functionDeclarations: req.tools.map(toFunctionDeclaration) }] : [],
       },
     });
-    const calls = (res.functionCalls ?? []).map((c) => ({ ...(c.id ? { id: c.id } : {}), name: c.name ?? '', args: (c.args ?? {}) as Record<string, unknown> }));
+    const calls = (res.functionCalls ?? []).map((c) => ({
+      ...(c.id ? { id: c.id } : {}),
+      name: c.name ?? '',
+      args: (c.args ?? {}) as Record<string, unknown>,
+    }));
     const raw = res.candidates?.[0]?.content;
     return { ...(calls.length ? { calls } : { text: res.text ?? '' }), ...(raw ? { raw } : {}) };
   }

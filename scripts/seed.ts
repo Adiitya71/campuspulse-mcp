@@ -32,4 +32,10 @@ const keyFile = path.resolve(process.env.CAMPUSPULSE_KEYS_FILE || '.keys.local.j
 fs.writeFileSync(keyFile, JSON.stringify(keys, null, 2) + '\n', { mode: 0o600 });
 console.log(`Seeded ${config.databasePath}:`, counts);
 console.log(`Wrote ${keys.length} API keys to ${keyFile} (gitignored; do not commit).`);
-console.log('Demo users:', keys.filter((k, i) => k.role !== 'student' || i === 3).map((k) => `${k.role}: ${k.name} (id ${k.id})`).join('; '));
+console.log(
+  'Demo users:',
+  keys
+    .filter((k, i) => k.role !== 'student' || i === 3)
+    .map((k) => `${k.role}: ${k.name} (id ${k.id})`)
+    .join('; '),
+);

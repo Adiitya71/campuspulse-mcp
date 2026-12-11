@@ -103,9 +103,7 @@ export class Repos {
   /** Events at a venue that overlap the half-open interval [startsAt, endsAt). */
   findVenueConflicts(venueId: number, startsAt: string, endsAt: string): EventRow[] {
     return this.db
-      .prepare(
-        'SELECT * FROM events WHERE venue_id = ? AND starts_at < ? AND ends_at > ? ORDER BY starts_at',
-      )
+      .prepare('SELECT * FROM events WHERE venue_id = ? AND starts_at < ? AND ends_at > ? ORDER BY starts_at')
       .all(venueId, endsAt, startsAt) as EventRow[];
   }
   /** All events at a venue overlapping a window (used to compute free slots). */
@@ -131,7 +129,9 @@ export class Repos {
     ).n;
   }
   isRegistered(eventId: number, userId: number): boolean {
-    return !!this.db.prepare('SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?').get(eventId, userId);
+    return !!this.db
+      .prepare('SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?')
+      .get(eventId, userId);
   }
   insertRegistration(eventId: number, userId: number, createdAt: string): void {
     this.db
@@ -140,7 +140,12 @@ export class Repos {
   }
 
   // ---- analytics ----
-  analytics(filter: { organizerId?: number | undefined; eventId?: number | undefined; from?: string; to?: string }) {
+  analytics(filter: {
+    organizerId?: number | undefined;
+    eventId?: number | undefined;
+    from?: string;
+    to?: string;
+  }) {
     const where = buildEventWhere({
       organizerId: filter.organizerId,
       from: filter.from,
@@ -158,9 +163,18 @@ export class Repos {
   }
 
   // ---- audit ----
-  insertAudit(a: { ts: string; userId: number | null; tool: string; argsJson: string; outcome: string; requestId: string }) {
+  insertAudit(a: {
+    ts: string;
+    userId: number | null;
+    tool: string;
+    argsJson: string;
+    outcome: string;
+    requestId: string;
+  }) {
     this.db
-      .prepare('INSERT INTO audit_log (ts, user_id, tool, args_json, outcome, request_id) VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO audit_log (ts, user_id, tool, args_json, outcome, request_id) VALUES (?, ?, ?, ?, ?, ?)',
+      )
       .run(a.ts, a.userId, a.tool, a.argsJson, a.outcome, a.requestId);
   }
   recentAudit(limit: number) {

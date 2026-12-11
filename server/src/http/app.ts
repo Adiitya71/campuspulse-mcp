@@ -28,7 +28,9 @@ export function createHttpApp(deps: AppDeps): Express {
   app.disable('x-powered-by');
   app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
 
-  app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
+  app.use(
+    helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }),
+  );
   // Liveness probe for Docker/Render/Fly. Placed before the Host check on purpose: platform probes and the
   // image HEALTHCHECK call it via 127.0.0.1 or an internal hostname, and it returns no data worth rebinding for.
   app.get('/healthz', (_req, res) => {
@@ -46,7 +48,14 @@ export function createHttpApp(deps: AppDeps): Express {
     cors({
       origin: http.corsOrigins,
       methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Authorization', 'Content-Type', 'Accept', 'Mcp-Session-Id', 'Mcp-Protocol-Version', 'Last-Event-ID'],
+      allowedHeaders: [
+        'Authorization',
+        'Content-Type',
+        'Accept',
+        'Mcp-Session-Id',
+        'Mcp-Protocol-Version',
+        'Last-Event-ID',
+      ],
       exposedHeaders: ['Mcp-Session-Id', 'WWW-Authenticate'],
       maxAge: 600,
     }),
@@ -63,10 +72,16 @@ export function createHttpApp(deps: AppDeps): Express {
       // Per API key (hashed, never stored in clear); unauthenticated callers are limited per IP.
       keyGenerator: (req) => {
         const auth = req.headers.authorization;
-        return auth ? 'k:' + createHash('sha256').update(auth).digest('hex').slice(0, 32) : 'ip:' + ipKeyGenerator(req.ip ?? '0.0.0.0');
+        return auth
+          ? 'k:' + createHash('sha256').update(auth).digest('hex').slice(0, 32)
+          : 'ip:' + ipKeyGenerator(req.ip ?? '0.0.0.0');
       },
       handler: (_req, res) => {
-        res.status(429).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Too many requests. Slow down.' }, id: null });
+        res.status(429).json({
+          jsonrpc: '2.0',
+          error: { code: -32000, message: 'Too many requests. Slow down.' },
+          id: null,
+        });
       },
     }),
   );
@@ -88,15 +103,25 @@ export function createHttpApp(deps: AppDeps): Express {
   const onError: ErrorRequestHandler = (err: { type?: string; status?: number }, _req, res, _next) => {
     const requestId = randomUUID();
     if (err.type === 'entity.too.large') {
-      res.status(413).json({ jsonrpc: '2.0', error: { code: -32600, message: `Request body exceeds ${BODY_LIMIT}.` }, id: null });
+      res.status(413).json({
+        jsonrpc: '2.0',
+        error: { code: -32600, message: `Request body exceeds ${BODY_LIMIT}.` },
+        id: null,
+      });
       return;
     }
     if (err.type === 'entity.parse.failed') {
-      res.status(400).json({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error: invalid JSON.' }, id: null });
+      res
+        .status(400)
+        .json({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error: invalid JSON.' }, id: null });
       return;
     }
     logger.error('http error', { requestId, error: String(err) });
-    res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: `Internal error (request id ${requestId}).` }, id: null });
+    res.status(500).json({
+      jsonrpc: '2.0',
+      error: { code: -32603, message: `Internal error (request id ${requestId}).` },
+      id: null,
+    });
   };
   app.use(onError);
   return app;

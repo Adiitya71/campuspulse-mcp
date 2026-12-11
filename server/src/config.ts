@@ -36,7 +36,13 @@ export type AppConfig = {
   databasePath: string;
   campus: { lat: number; lon: number; timezone: string };
   stdioApiKey: string | undefined;
-  http: { port: number; host: string; allowedHosts: string[]; corsOrigins: string[]; rateLimitPerMinute: number };
+  http: {
+    port: number;
+    host: string;
+    allowedHosts: string[];
+    corsOrigins: string[];
+    rateLimitPerMinute: number;
+  };
   weather: { disabled: boolean; baseUrl: string };
 };
 

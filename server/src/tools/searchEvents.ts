@@ -71,7 +71,9 @@ export function registerSearchEvents(server: McpServer, deps: AppDeps, principal
         limit: args.page_size,
         offset: (args.page - 1) * args.page_size,
       });
-      const events = await Promise.all(rows.map(async (r) => presentEvent(r, deps, await weatherFor(r, deps))));
+      const events = await Promise.all(
+        rows.map(async (r) => presentEvent(r, deps, await weatherFor(r, deps))),
+      );
       const total_pages = Math.max(1, Math.ceil(total / args.page_size));
       const header = total
         ? `Found ${total} event(s); page ${args.page} of ${total_pages}. ${UNTRUSTED_NOTE}`

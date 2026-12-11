@@ -18,5 +18,14 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["server/src", "host/src", "ui/src", "scripts", "tests", "*.config.ts", "ui/vite.config.ts", "host/vite.config.ts"]
+  "include": [
+    "server/src",
+    "host/src",
+    "ui/src",
+    "scripts",
+    "tests",
+    "*.config.ts",
+    "ui/vite.config.ts",
+    "host/vite.config.ts"
+  ]
 }

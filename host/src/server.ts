@@ -22,7 +22,12 @@ const ROLES = ['student', 'organizer', 'admin'] as const;
 const MAX_SESSIONS = 200;
 
 function today(tz: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 }
 
 export interface HostApp {
@@ -32,7 +37,10 @@ export interface HostApp {
   llm: LlmProvider;
 }
 
-export async function startHost(cfg: HostConfig = loadHostConfig(), opts: { quiet?: boolean } = {}): Promise<HostApp> {
+export async function startHost(
+  cfg: HostConfig = loadHostConfig(),
+  opts: { quiet?: boolean } = {},
+): Promise<HostApp> {
   const users = loadDemoUsers(path.resolve(cfg.CAMPUSPULSE_KEYS_FILE));
   const conns = new McpConnections(cfg, users);
   const llm = createProvider(cfg);
@@ -103,11 +111,19 @@ export async function startHost(cfg: HostConfig = loadHostConfig(), opts: { quie
   app.post('/api/chat', async (req, res) => {
     const s = session(req, res);
     if (!s) return;
-    const msg = z.string().trim().min(1).max(2000).safeParse((req.body as { message?: unknown }).message);
+    const msg = z
+      .string()
+      .trim()
+      .min(1)
+      .max(2000)
+      .safeParse((req.body as { message?: unknown }).message);
     if (!msg.success) return void res.status(400).json({ error: 'message must be 1-2000 characters' });
     try {
       const conn = await conns.get(s.role);
-      const out = await runTurn(s, msg.data, conn, llm, { today: today(cfg.CAMPUS_TIMEZONE), tz: cfg.CAMPUS_TIMEZONE });
+      const out = await runTurn(s, msg.data, conn, llm, {
+        today: today(cfg.CAMPUS_TIMEZONE),
+        tz: cfg.CAMPUS_TIMEZONE,
+      });
       res.json(out);
     } catch (err) {
       s.history.pop(); // drop the failed user turn so the conversation stays consistent
@@ -118,7 +134,10 @@ export async function startHost(cfg: HostConfig = loadHostConfig(), opts: { quie
   app.post('/api/ui', async (req, res) => {
     const s = session(req, res);
     if (!s) return;
-    const uri = z.string().regex(/^ui:\/\/campuspulse\/[a-z]+\.html$/).safeParse((req.body as { uri?: unknown }).uri);
+    const uri = z
+      .string()
+      .regex(/^ui:\/\/campuspulse\/[a-z]+\.html$/)
+      .safeParse((req.body as { uri?: unknown }).uri);
     if (!uri.success) return void res.status(400).json({ error: 'invalid ui uri' });
     try {
       res.json(await (await conns.get(s.role)).readUi(uri.data));
@@ -133,7 +152,11 @@ export async function startHost(cfg: HostConfig = loadHostConfig(), opts: { quie
     const s = session(req, res);
     if (!s) return;
     const body = z
-      .object({ sessionId: z.string(), name: z.string().max(64), arguments: z.record(z.string(), z.unknown()).default({}) })
+      .object({
+        sessionId: z.string(),
+        name: z.string().max(64),
+        arguments: z.record(z.string(), z.unknown()).default({}),
+      })
       .safeParse(req.body);
     if (!body.success) return void res.status(400).json({ error: 'invalid tool call' });
     try {
@@ -179,7 +202,9 @@ export async function startHost(cfg: HostConfig = loadHostConfig(), opts: { quie
     });
   const [s1, s2] = await Promise.all([listen(app, cfg.HOST_PORT), listen(sandbox, cfg.SANDBOX_PORT)]);
   if (!opts.quiet) {
-    console.log(`[host] CampusPulse host on ${hostOrigin}  (LLM: ${llm.name}, MCP transport: ${cfg.MCP_TRANSPORT})`);
+    console.log(
+      `[host] CampusPulse host on ${hostOrigin}  (LLM: ${llm.name}, MCP transport: ${cfg.MCP_TRANSPORT})`,
+    );
     console.log(`[host] sandbox proxy on ${sandboxOrigin}`);
   }
   return {

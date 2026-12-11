@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { API_KEY_PREFIX, generateApiKey, hashApiKey, hashesEqual } from '../../server/src/auth/apiKeys.js';
-import { canReadResource, canUsePrompt, canUseTool, POLICY, toolsForRole } from '../../server/src/auth/policy.js';
+import {
+  canReadResource,
+  canUsePrompt,
+  canUseTool,
+  POLICY,
+  toolsForRole,
+} from '../../server/src/auth/policy.js';
 import { resolveApiKey } from '../../server/src/auth/principal.js';
 import { redact } from '../../server/src/lib/audit.js';
-import { AppError, ConflictError, ForbiddenError, toToolError, ValidationError } from '../../server/src/lib/errors.js';
+import {
+  AppError,
+  ConflictError,
+  ForbiddenError,
+  toToolError,
+  ValidationError,
+} from '../../server/src/lib/errors.js';
 import { sanitizeText } from '../../server/src/lib/text.js';
 import { addDays, localDate, zonedToUtc } from '../../server/src/lib/time.js';
 import { IsoDate, IsoDateTime, isCalendarDate } from '../../server/src/tools/schemas.js';
@@ -40,7 +52,11 @@ describe('API keys', () => {
   it('resolves seeded keys and rejects anything else', () => {
     const env = makeEnv();
     const student = env.keys.find((k) => k.role === 'student')!;
-    expect(resolveApiKey(env.deps.repos, student.api_key)).toEqual({ userId: student.id, name: student.name, role: 'student' });
+    expect(resolveApiKey(env.deps.repos, student.api_key)).toEqual({
+      userId: student.id,
+      name: student.name,
+      role: 'student',
+    });
     for (const bad of [undefined, '', 'nope', API_KEY_PREFIX + 'x', student.api_key + 'x', 'x'.repeat(300)]) {
       expect(resolveApiKey(env.deps.repos, bad)).toBeUndefined();
     }
@@ -70,7 +86,9 @@ describe('errors', () => {
     const r = toToolError(new ConflictError('Full', { reason: 'EVENT_FULL' }), 'req-1');
     expect(r.isError).toBe(true);
     expect((r.content[0] as { text: string }).text).toBe('CONFLICT: Full');
-    expect(r.structuredContent).toEqual({ error: { code: 'CONFLICT', message: 'Full', requestId: 'req-1', reason: 'EVENT_FULL' } });
+    expect(r.structuredContent).toEqual({
+      error: { code: 'CONFLICT', message: 'Full', requestId: 'req-1', reason: 'EVENT_FULL' },
+    });
   });
   it('never leaks unexpected error details', () => {
     process.env.LOG_SILENT = '1';
@@ -111,9 +129,15 @@ describe('registration logic', () => {
     const env = makeEnv();
     const seed = findEvent(env, () => true);
     const id = env.deps.repos.insertEvent({
-      title: 'Tiny workshop', description: '', category: 'workshop', venue_id: 5,
-      starts_at: '2026-12-30T10:00:00.000Z', ends_at: '2026-12-30T11:00:00.000Z',
-      capacity: 5, organizer_id: seed.organizer_id, outdoor: 0,
+      title: 'Tiny workshop',
+      description: '',
+      category: 'workshop',
+      venue_id: 5,
+      starts_at: '2026-12-30T10:00:00.000Z',
+      ends_at: '2026-12-30T11:00:00.000Z',
+      capacity: 5,
+      organizer_id: seed.organizer_id,
+      outdoor: 0,
     });
     const ev = { id, capacity: 5 };
     const outcomes = env.keys.map((k) => {

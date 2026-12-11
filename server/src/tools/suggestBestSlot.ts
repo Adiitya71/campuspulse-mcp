@@ -15,7 +15,9 @@ const Input = z
     venue_id: Id,
     duration_minutes: z.int().min(RULES.minDurationMinutes).max(RULES.maxDurationMinutes),
     date_from: IsoDate.describe('First local date to consider (YYYY-MM-DD)'),
-    date_to: IsoDate.describe(`Last local date to consider (max ${RULES.maxSlotSearchDays} days after date_from)`),
+    date_to: IsoDate.describe(
+      `Last local date to consider (max ${RULES.maxSlotSearchDays} days after date_from)`,
+    ),
     earliest_hour: z.int().min(RULES.earliestStartHour).max(22).default(9),
     latest_hour: z.int().min(8).max(RULES.latestEndHour).default(21),
     limit: z.int().min(1).max(10).default(5),
@@ -63,12 +65,14 @@ export function registerSuggestBestSlot(server: McpServer, deps: AppDeps, princi
     async run(args, { deps }) {
       const tz = deps.config.campus.timezone;
       const venue = deps.repos.getVenue(args.venue_id);
-      if (!venue) throw new NotFoundError(`Venue #${args.venue_id} does not exist. Read campus://venues for the list.`);
+      if (!venue)
+        throw new NotFoundError(`Venue #${args.venue_id} does not exist. Read campus://venues for the list.`);
       if (args.date_to < args.date_from) throw new ValidationError('date_to must be on or after date_from.');
       if (args.date_to > addDays(args.date_from, RULES.maxSlotSearchDays - 1)) {
         throw new ValidationError(`The window can be at most ${RULES.maxSlotSearchDays} days.`);
       }
-      if (args.date_to < localDate(deps.now(), tz)) throw new ValidationError('The window is entirely in the past.');
+      if (args.date_to < localDate(deps.now(), tz))
+        throw new ValidationError('The window is entirely in the past.');
       if (args.latest_hour * 60 - args.earliest_hour * 60 < args.duration_minutes) {
         throw new ValidationError('The daily hour window is shorter than the event duration.');
       }
@@ -97,7 +101,11 @@ export function registerSuggestBestSlot(server: McpServer, deps: AppDeps, princi
         : ['No free slot found in that window. Try a wider window or different hours.'];
       const head =
         `Best slots at ${venue.name} (${venue.indoor ? 'indoor' : 'outdoor'}) for ${args.duration_minutes} min, ${args.date_from} to ${args.date_to}:` +
-        (venue.indoor ? '' : r.weather_available ? ' (rain forecast applied)' : ` (${r.weather_note ?? 'forecast unavailable'})`);
+        (venue.indoor
+          ? ''
+          : r.weather_available
+            ? ' (rain forecast applied)'
+            : ` (${r.weather_note ?? 'forecast unavailable'})`);
       return {
         text: [head, ...lines].join('\n'),
         structured: {

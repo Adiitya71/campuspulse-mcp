@@ -39,10 +39,14 @@ export function registerUserForEvent(deps: AppDeps, eventId: number, userId: num
       return { status: 'already_registered', ...base, seats_left: Math.max(0, ev.capacity - ev.registered) };
     }
     if (ev.starts_at <= deps.now().toISOString()) {
-      throw new ValidationError(`Registration for #${ev.id} is closed because the event has already started.`);
+      throw new ValidationError(
+        `Registration for #${ev.id} is closed because the event has already started.`,
+      );
     }
     if (ev.registered >= ev.capacity) {
-      throw new ConflictError(`Event #${ev.id} is full (${ev.capacity}/${ev.capacity}).`, { reason: 'EVENT_FULL' });
+      throw new ConflictError(`Event #${ev.id} is full (${ev.capacity}/${ev.capacity}).`, {
+        reason: 'EVENT_FULL',
+      });
     }
     repos.insertRegistration(ev.id, userId, deps.now().toISOString());
     return { status: 'registered', ...base, seats_left: ev.capacity - ev.registered - 1 };

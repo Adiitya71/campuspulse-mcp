@@ -14,8 +14,13 @@ describe('overlaps / findConflicts', () => {
     expect(overlaps(a, iv('2026-12-20T09:00:00.000Z', '2026-12-20T10:00:00.000Z'))).toBe(false);
   });
   it('returns only the clashing bookings', () => {
-    const busy = [iv('2026-12-20T08:00:00.000Z', '2026-12-20T09:00:00.000Z'), iv('2026-12-20T10:30:00.000Z', '2026-12-20T12:00:00.000Z')];
-    expect(findConflicts(iv('2026-12-20T10:00:00.000Z', '2026-12-20T11:00:00.000Z'), busy)).toEqual([busy[1]]);
+    const busy = [
+      iv('2026-12-20T08:00:00.000Z', '2026-12-20T09:00:00.000Z'),
+      iv('2026-12-20T10:30:00.000Z', '2026-12-20T12:00:00.000Z'),
+    ];
+    expect(findConflicts(iv('2026-12-20T10:00:00.000Z', '2026-12-20T11:00:00.000Z'), busy)).toEqual([
+      busy[1],
+    ]);
   });
 });
 
@@ -35,12 +40,17 @@ describe('rankSlots', () => {
     expect(slots.every((s) => s.score === 100)).toBe(true);
     expect(localHour(slots[0]!.starts_at, TZ)).toBe(10);
     const perDay = new Map<string, number>();
-    slots.forEach((s) => perDay.set(localDate(s.starts_at, TZ), (perDay.get(localDate(s.starts_at, TZ)) ?? 0) + 1));
+    slots.forEach((s) =>
+      perDay.set(localDate(s.starts_at, TZ), (perDay.get(localDate(s.starts_at, TZ)) ?? 0) + 1),
+    );
     expect([...perDay.values()].every((n) => n <= 2)).toBe(true);
   });
 
   it('outdoor: penalizes rain proportionally and unknown forecasts by 10', () => {
-    const rain = new Map<string, number | null>([['2026-12-20', 80], ['2026-12-21', 10]]);
+    const rain = new Map<string, number | null>([
+      ['2026-12-20', 80],
+      ['2026-12-21', 10],
+    ]);
     const slots = rankSlots({ ...base, outdoor: true, rainByDay: rain, limit: 6 });
     expect(localDate(slots[0]!.starts_at, TZ)).toBe('2026-12-21');
     expect(slots[0]!.score).toBe(94); // 100 - 10*0.6
@@ -53,7 +63,15 @@ describe('rankSlots', () => {
 
   it('skips slots that clash or start in the past', () => {
     const busy = [iv(zonedToUtc('2026-12-20', 9 * 60, TZ), zonedToUtc('2026-12-20', 21 * 60, TZ))];
-    const slots = rankSlots({ ...base, busy, outdoor: false, rainByDay: null, limit: 20, perDayLimit: 20, notBefore: zonedToUtc('2026-12-21', 15 * 60, TZ) });
+    const slots = rankSlots({
+      ...base,
+      busy,
+      outdoor: false,
+      rainByDay: null,
+      limit: 20,
+      perDayLimit: 20,
+      notBefore: zonedToUtc('2026-12-21', 15 * 60, TZ),
+    });
     expect(slots.some((s) => localDate(s.starts_at, TZ) === '2026-12-20')).toBe(false);
     expect(slots.every((s) => s.starts_at >= zonedToUtc('2026-12-21', 15 * 60, TZ))).toBe(true);
   });
@@ -64,7 +82,15 @@ describe('rankSlots', () => {
   });
 
   it('respects the daily window and duration', () => {
-    const slots = rankSlots({ ...base, outdoor: false, rainByDay: null, dayStartMinutes: 18 * 60, dayEndMinutes: 21 * 60, durationMinutes: 180, limit: 10 });
+    const slots = rankSlots({
+      ...base,
+      outdoor: false,
+      rainByDay: null,
+      dayStartMinutes: 18 * 60,
+      dayEndMinutes: 21 * 60,
+      durationMinutes: 180,
+      limit: 10,
+    });
     expect(slots).toHaveLength(3); // one 18:00-21:00 slot per day
     expect(slots.every((s) => localHour(s.starts_at, TZ) === 18)).toBe(true);
   });

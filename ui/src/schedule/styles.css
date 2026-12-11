@@ -1,19 +1,103 @@
-.legend { gap: 14px; font-size: 12px; color: var(--fg-2); margin: 4px 0 8px; }
-.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
-.sw-busy { background: var(--track); border: 1px solid var(--border); }
-.sw-slot { background: color-mix(in srgb, var(--good) 25%, transparent); border: 2px solid var(--good); }
-.sw-conflict { background: color-mix(in srgb, var(--critical) 20%, transparent); border: 2px dashed var(--critical); }
-.cal { display: grid; grid-template-columns: 44px repeat(var(--days), minmax(90px, 1fr)); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; }
-.cal-head { position: sticky; top: 0; background: var(--bg-2); border-bottom: 1px solid var(--border); padding: 6px 4px; font-size: 12px; text-align: center; min-height: 44px; }
-.cal-head .rain { display: block; color: var(--fg-2); font-size: 11px; }
-.hours { position: relative; }
-.hour-label { position: absolute; right: 4px; font-size: 10px; color: var(--fg-2); transform: translateY(-6px); }
-.day { position: relative; border-left: 1px solid var(--border); background-image: linear-gradient(var(--border) 1px, transparent 1px); background-size: 100% var(--hour-px); }
-.block { position: absolute; left: 3px; right: 3px; border-radius: 6px; padding: 2px 5px; font-size: 11px; overflow: hidden; line-height: 1.25; }
-.block.busy { background: var(--track); border: 1px solid var(--border); color: var(--fg); }
-.block.slot { background: color-mix(in srgb, var(--good) 22%, var(--bg)); border: 2px solid var(--good); font-weight: 600; }
-.block.conflict { background: color-mix(in srgb, var(--critical) 18%, var(--bg)); border: 2px dashed var(--critical); }
-.block.created { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); border: 2px solid var(--accent); font-weight: 600; }
-ol.slots { padding-left: 20px; margin: 10px 0 0; }
-ol.slots li { margin: 4px 0; }
-.nav { margin: 6px 0; }
+.legend {
+  gap: 14px;
+  font-size: 12px;
+  color: var(--fg-2);
+  margin: 4px 0 8px;
+}
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+.sw-busy {
+  background: var(--track);
+  border: 1px solid var(--border);
+}
+.sw-slot {
+  background: color-mix(in srgb, var(--good) 25%, transparent);
+  border: 2px solid var(--good);
+}
+.sw-conflict {
+  background: color-mix(in srgb, var(--critical) 20%, transparent);
+  border: 2px dashed var(--critical);
+}
+.cal {
+  display: grid;
+  grid-template-columns: 44px repeat(var(--days), minmax(90px, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+}
+.cal-head {
+  position: sticky;
+  top: 0;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 4px;
+  font-size: 12px;
+  text-align: center;
+  min-height: 44px;
+}
+.cal-head .rain {
+  display: block;
+  color: var(--fg-2);
+  font-size: 11px;
+}
+.hours {
+  position: relative;
+}
+.hour-label {
+  position: absolute;
+  right: 4px;
+  font-size: 10px;
+  color: var(--fg-2);
+  transform: translateY(-6px);
+}
+.day {
+  position: relative;
+  border-left: 1px solid var(--border);
+  background-image: linear-gradient(var(--border) 1px, transparent 1px);
+  background-size: 100% var(--hour-px);
+}
+.block {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  border-radius: 6px;
+  padding: 2px 5px;
+  font-size: 11px;
+  overflow: hidden;
+  line-height: 1.25;
+}
+.block.busy {
+  background: var(--track);
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+.block.slot {
+  background: color-mix(in srgb, var(--good) 22%, var(--bg));
+  border: 2px solid var(--good);
+  font-weight: 600;
+}
+.block.conflict {
+  background: color-mix(in srgb, var(--critical) 18%, var(--bg));
+  border: 2px dashed var(--critical);
+}
+.block.created {
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  border: 2px solid var(--accent);
+  font-weight: 600;
+}
+ol.slots {
+  padding-left: 20px;
+  margin: 10px 0 0;
+}
+ol.slots li {
+  margin: 4px 0;
+}
+.nav {
+  margin: 6px 0;
+}

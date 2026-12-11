@@ -22,8 +22,14 @@ export function registerPrompts(server: McpServer, deps: AppDeps, principal: Pri
       description: 'Plan and book an event: pick a venue, find the best weather-aware slot, then create it.',
       argsSchema: z.object({
         topic: z.string().min(3).max(120).describe('What the event is about'),
-        expected_size: z.string().regex(/^\d{1,4}$/, 'a whole number').describe('Expected number of attendees'),
-        preferred_dates: z.string().max(100).describe('Preferred dates or range, e.g. "2026-12-18 to 2026-12-22"'),
+        expected_size: z
+          .string()
+          .regex(/^\d{1,4}$/, 'a whole number')
+          .describe('Expected number of attendees'),
+        preferred_dates: z
+          .string()
+          .max(100)
+          .describe('Preferred dates or range, e.g. "2026-12-18 to 2026-12-22"'),
       }),
     },
     ({ topic, expected_size, preferred_dates }) => {

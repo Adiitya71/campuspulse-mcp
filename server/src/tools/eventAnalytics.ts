@@ -29,14 +29,23 @@ const Row = z.object({
 
 const Output = z.object({
   scope: z.enum(['own', 'all']),
-  totals: z.object({ events: z.number(), registrations: z.number(), capacity: z.number(), fill_rate: z.number() }),
+  totals: z.object({
+    events: z.number(),
+    registrations: z.number(),
+    capacity: z.number(),
+    fill_rate: z.number(),
+  }),
   events: z.array(Row),
   top_categories: z.array(z.object({ category: Category, events: z.number(), registrations: z.number() })),
 });
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
 const dateBoundary = (s: string | undefined, end: boolean) =>
-  !s ? undefined : /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T${end ? '23:59:59.999' : '00:00:00.000'}Z` : toIso(s);
+  !s
+    ? undefined
+    : /^\d{4}-\d{2}-\d{2}$/.test(s)
+      ? `${s}T${end ? '23:59:59.999' : '00:00:00.000'}Z`
+      : toIso(s);
 
 /**
  * event_analytics: registrations per event, fill rate and top categories.
@@ -95,14 +104,22 @@ export function registerEventAnalytics(server: McpServer, deps: AppDeps, princip
       const top_categories = [...byCat]
         .map(([category, v]) => ({ category, ...v }))
         .sort((a, b) => b.registrations - a.registrations);
-      const totals = { events: events.length, registrations, capacity, fill_rate: capacity ? round(registrations / capacity) : 0 };
+      const totals = {
+        events: events.length,
+        registrations,
+        capacity,
+        fill_rate: capacity ? round(registrations / capacity) : 0,
+      };
       const best = [...events].sort((a, b) => b.fill_rate - a.fill_rate).slice(0, 3);
       const text = [
         `Analytics (${scope === 'all' ? 'all events' : 'your events'}): ${totals.events} events, ${registrations} registrations, overall fill rate ${(totals.fill_rate * 100).toFixed(1)}%.`,
         top_categories.length
           ? `Top categories: ${top_categories.map((c) => `${c.category} (${c.registrations})`).join(', ')}.`
           : 'No events in range.',
-        ...best.map((e) => `- #${e.id} ${JSON.stringify(e.title)}: ${e.registered}/${e.capacity} (${(e.fill_rate * 100).toFixed(0)}%)`),
+        ...best.map(
+          (e) =>
+            `- #${e.id} ${JSON.stringify(e.title)}: ${e.registered}/${e.capacity} (${(e.fill_rate * 100).toFixed(0)}%)`,
+        ),
       ].join('\n');
       return { text, structured: { scope, totals, events, top_categories } };
     },

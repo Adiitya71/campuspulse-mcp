@@ -82,7 +82,14 @@ export function registerTool<I extends z.ZodObject, O extends z.ZodObject>(
   def: ToolDefinition<I, O>,
 ): void {
   const audit = (args: unknown, outcome: string, requestId: string) =>
-    writeAudit(deps.repos, { userId: principal.userId, tool: def.name, args, outcome, requestId, ts: deps.now() });
+    writeAudit(deps.repos, {
+      userId: principal.userId,
+      tool: def.name,
+      args,
+      outcome,
+      requestId,
+      ts: deps.now(),
+    });
 
   const inputSchema = withAuditOnInvalid(def.input, canUseTool(principal.role, def.name), (value, msg) => {
     const requestId = randomUUID();
@@ -99,7 +106,12 @@ export function registerTool<I extends z.ZodObject, O extends z.ZodObject>(
       }
       const out = await def.run(args, { deps, principal, requestId });
       audit(args, 'ok', requestId);
-      logger.info('tool ok', { requestId, tool: def.name, userId: principal.userId, ms: Date.now() - started });
+      logger.info('tool ok', {
+        requestId,
+        tool: def.name,
+        userId: principal.userId,
+        ms: Date.now() - started,
+      });
       return { content: [{ type: 'text', text: out.text }], structuredContent: out.structured };
     } catch (err) {
       const code = err instanceof AppError ? err.code : 'INTERNAL';

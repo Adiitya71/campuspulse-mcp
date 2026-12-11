@@ -15,7 +15,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     if (v === undefined || v === false) continue;
     if (k === 'text') el.textContent = String(v);
     else if (k === 'class') el.className = String(v);
-    else if (/^on/i.test(k) || k === 'style' || k === 'srcdoc' || k === 'innerHTML') throw new Error(`attribute ${k} not allowed`);
+    else if (/^on/i.test(k) || k === 'style' || k === 'srcdoc' || k === 'innerHTML')
+      throw new Error(`attribute ${k} not allowed`);
     else el.setAttribute(k, v === true ? '' : String(v));
   }
   for (const c of children) if (c) el.append(typeof c === 'string' ? document.createTextNode(c) : c);
@@ -24,7 +25,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** SVG element builder (numeric/text attributes only; text via textContent). */
-export function s(tag: string, attrs: Record<string, string | number> = {}, ...children: Array<Node | string>): SVGElement {
+export function s(
+  tag: string,
+  attrs: Record<string, string | number> = {},
+  ...children: Array<Node | string>
+): SVGElement {
   const el = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (/^on/i.test(k) || k === 'href') throw new Error(`attribute ${k} not allowed`);
@@ -46,7 +51,15 @@ export function fmtTime(iso: string, tz: string | undefined, opts: Intl.DateTime
 /** Local {date, hour} of an instant in a time zone. */
 export function localParts(iso: string, tz: string | undefined): { date: string; hour: number } {
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
       .formatToParts(new Date(iso))
       .map((x) => [x.type, x.value]),
   );
@@ -54,7 +67,10 @@ export function localParts(iso: string, tz: string | undefined): { date: string;
 }
 
 /** A status line region announced to screen readers. */
-export function statusBox(): { el: HTMLElement; set(kind: 'info' | 'ok' | 'error' | 'loading', msg: string): void } {
+export function statusBox(): {
+  el: HTMLElement;
+  set(kind: 'info' | 'ok' | 'error' | 'loading', msg: string): void;
+} {
   const el = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' });
   return {
     el,
