@@ -98,7 +98,11 @@ try {
   });
 
   await step('switch to organizer: weather-aware schedule view renders', async () => {
-    await page.selectOption('#role', 'organizer');
+    const organizerId = await page.$eval(
+      '#role option[data-role="organizer"]',
+      (o) => (o as HTMLOptionElement).value,
+    );
+    await page.selectOption('#role', organizerId);
     await page.waitForSelector('text=signed in as organizer');
     await page.click('#suggestions button:has-text("Best slot")');
     const f = await viewFrame(page, '.block.slot');

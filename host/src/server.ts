@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 /**
  * CampusPulse host: chat UI + LLM loop + MCP client + protocol inspector.
  *   http://localhost:HOST_PORT     the app (index.html, app.js)
@@ -15,9 +16,9 @@ import { loadHostConfig, type HostConfig } from './config.js';
 import { inspector } from './inspector.js';
 import { createProvider } from './llm/index.js';
 import type { LlmProvider } from './llm/types.js';
-import { loadDemoUsers, McpConnections } from './mcpClient.js';
+import { loadSeededUsers, McpConnections } from './mcpClient.js';
 
-const PUBLIC = path.resolve('host/public');
+const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
 const ROLES = ['student', 'organizer', 'admin'] as const;
 const MAX_SESSIONS = 200;
 
@@ -41,10 +42,11 @@ export async function startHost(
   cfg: HostConfig = loadHostConfig(),
   opts: { quiet?: boolean } = {},
 ): Promise<HostApp> {
-  const users = loadDemoUsers(path.resolve(cfg.CAMPUSPULSE_KEYS_FILE));
+  const users = loadSeededUsers(path.resolve(cfg.CAMPUSPULSE_KEYS_FILE));
   const conns = new McpConnections(cfg, users);
   const llm = createProvider(cfg);
-  const sessions = new Map<string, Session>();
+  type HostSession = Session & { userId: number };
+  const sessions = new Map<string, HostSession>();
   const hostOrigin = `http://localhost:${cfg.HOST_PORT}`;
   const sandboxOrigin = `http://localhost:${cfg.SANDBOX_PORT}`;
 
@@ -62,8 +64,13 @@ export async function startHost(
           connectSrc: ["'self'"],
           frameSrc: [sandboxOrigin, `http://127.0.0.1:${cfg.SANDBOX_PORT}`],
           frameAncestors: ["'none'"],
+          // This is a plain-HTTP localhost dev app. helmet's default `upgrade-insecure-requests`
+          // makes Safari/WebKit rewrite /styles.css, /app.js and /api/* to https://localhost
+          // (nothing listens there), which left the page unstyled with an empty role list.
+          upgradeInsecureRequests: null,
         },
       },
+      strictTransportSecurity: false, // HSTS on http://localhost would also pin every local port to https
     }),
   );
   app.use(express.json({ limit: '64kb' }));
@@ -78,7 +85,7 @@ export async function startHost(
   });
   app.use(express.static(PUBLIC, { index: 'index.html' }));
 
-  const session = (req: Request, res: Response): Session | undefined => {
+  const session = (req: Request, res: Response): HostSession | undefined => {
     const id = String((req.body as { sessionId?: unknown })?.sessionId ?? '');
     const s = sessions.get(id);
     if (!s) res.status(404).json({ error: 'unknown session; reload the page' });
@@ -92,20 +99,34 @@ export async function startHost(
 
   app.get('/api/config', (_req, res) => {
     res.json({
-      roles: ROLES.map((r) => ({ role: r, name: users[r].name, userId: users[r].id })),
+      users: users.map((u) => ({ id: u.id, name: u.name, role: u.role })),
       llm: llm.name,
       transport: cfg.MCP_TRANSPORT,
       sandboxOrigin,
     });
   });
 
+  // Starts a conversation as one seeded user. Accepts {userId}, or {role} (first user of that role).
   app.post('/api/session', (req, res) => {
-    const role = z.enum(ROLES).safeParse((req.body as { role?: unknown }).role);
-    if (!role.success) return void res.status(400).json({ error: 'invalid role' });
+    const body = z
+      .union([z.object({ userId: z.int().positive() }), z.object({ role: z.enum(ROLES) })])
+      .safeParse(req.body);
+    if (!body.success) return void res.status(400).json({ error: 'invalid user or role' });
+    const user =
+      'userId' in body.data
+        ? users.find((u) => u.id === (body.data as { userId: number }).userId)
+        : users.find((u) => u.role === (body.data as { role: string }).role);
+    if (!user) return void res.status(404).json({ error: 'unknown user' });
     if (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);
-    const s: Session = { id: randomUUID(), role: role.data, history: [] };
+    const s: HostSession = { id: randomUUID(), role: user.role, userId: user.id, history: [] };
     sessions.set(s.id, s);
-    res.json({ sessionId: s.id, role: s.role, user: { name: users[s.role].name, id: users[s.role].id } });
+    // Connect (initialize + tools/list) as this user right away, with their own API key, so the
+    // inspector shows the new connection immediately and the first chat turn is fast.
+    void conns
+      .get(user.id)
+      .then((c) => c.tools())
+      .catch((err: unknown) => console.error('[host] connect failed:', (err as Error).message));
+    res.json({ sessionId: s.id, role: s.role, user: { name: user.name, id: user.id } });
   });
 
   app.post('/api/chat', async (req, res) => {
@@ -119,7 +140,7 @@ export async function startHost(
       .safeParse((req.body as { message?: unknown }).message);
     if (!msg.success) return void res.status(400).json({ error: 'message must be 1-2000 characters' });
     try {
-      const conn = await conns.get(s.role);
+      const conn = await conns.get(s.userId);
       const out = await runTurn(s, msg.data, conn, llm, {
         today: today(cfg.CAMPUS_TIMEZONE),
         tz: cfg.CAMPUS_TIMEZONE,
@@ -140,7 +161,7 @@ export async function startHost(
       .safeParse((req.body as { uri?: unknown }).uri);
     if (!uri.success) return void res.status(400).json({ error: 'invalid ui uri' });
     try {
-      res.json(await (await conns.get(s.role)).readUi(uri.data));
+      res.json(await (await conns.get(s.userId)).readUi(uri.data));
     } catch (err) {
       fail(res, err);
     }
@@ -160,7 +181,7 @@ export async function startHost(
       .safeParse(req.body);
     if (!body.success) return void res.status(400).json({ error: 'invalid tool call' });
     try {
-      res.json(await (await conns.get(s.role)).callTool(body.data.name, body.data.arguments));
+      res.json(await (await conns.get(s.userId)).callTool(body.data.name, body.data.arguments));
     } catch (err) {
       fail(res, err);
     }

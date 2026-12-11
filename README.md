@@ -59,6 +59,7 @@ Run things:
 | All automated tests | `npm test` | Unit, integration, security and UI-in-jsdom (100 tests). |
 | End-to-end smoke | `npm run smoke` | Runs the real servers over stdio and HTTP, plus the host with the mock LLM. |
 | Browser e2e | `npm run test:e2e` | Uses headless Chromium. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell` |
+| Host UI check | `npm run test:ui` | Chromium **and WebKit** at 1280×800: stylesheet applied, user dropdown filled, events board renders, no failed requests. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit` |
 | Lint, format, typecheck | `npm run lint`, `npm run format`, `npm run typecheck` | |
 
 **Using Gemini instead of the mock LLM:** set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY=...` in `.env`.
@@ -72,12 +73,12 @@ makes real MCP calls: it only replaces the model's decision about which tool to 
 
 | Role | Name | What they see |
 |---|---|---|
-| student | Aarav Shah (id 4) | 3 tools: search, details, register |
+| student | Aarav Shah (id 4), plus 19 more | 3 tools: search, details, register |
 | organizer | Rohan Deshmukh (id 2) | All 6 tools. Analytics cover their own events only. |
 | admin | Dr. Meera Kulkarni (id 1) | All 6 tools, all analytics, and the `campus://audit/recent` resource |
 
-The web host has a role switcher. Each role uses its own API key on the server side; keys are never
-sent to the browser.
+The web host's user switcher lists all 23 seeded users, grouped by role. Each user gets their own MCP
+connection with their own API key on the host server; keys are never sent to the browser.
 
 ## Repository layout
 
@@ -102,4 +103,5 @@ docs/     Plan, architecture, security, testing, viva, presentation, team, rubri
 | HTTP returns 429 | Rate limit reached (`RATE_LIMIT_PER_MINUTE`, default 120). |
 | Weather shows "unavailable" | No internet access, or Open-Meteo is down. Tools still work (graceful degradation). For offline demos set `WEATHER_DISABLED=1`. |
 | `better-sqlite3` fails to load after a Node upgrade | Run `npm rebuild better-sqlite3`. |
+| Host page unstyled, user list empty (Safari) | Fixed: the host no longer sends `upgrade-insecure-requests`/HSTS. Hard-reload once (⌥⌘R) to drop the cached page. |
 | Port 5173, 5174 or 3001 already in use | Set `HOST_PORT`, `SANDBOX_PORT` or `HTTP_PORT` in `.env`. |

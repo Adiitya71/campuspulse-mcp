@@ -42,7 +42,7 @@ export class MockProvider implements LlmProvider {
       if (!results.length)
         return eventId
           ? call('register_for_event', { event_id: eventId })
-          : call('search_events', searchArgs(msg));
+          : call('search_events', searchArgs(msg, req.context.today));
       if (last!.name === 'search_events' && !failed) {
         const ev = (sc.events as Array<{ id: number; seats_left: number }> | undefined)?.find(
           (e) => e.seats_left > 0,
@@ -73,7 +73,7 @@ export class MockProvider implements LlmProvider {
         text: `Hi ${req.context.userName}! Ask me to find events, show details for an event (#id), or register you. Tools available to you: ${req.tools.map((t) => t.name).join(', ')}.`,
       };
     }
-    return call('search_events', searchArgs(msg));
+    return call('search_events', searchArgs(msg, req.context.today));
   }
 }
 
@@ -107,6 +107,14 @@ const STOP = new Set([
   'this',
   'next',
   'week',
+  'today',
+  'tonight',
+  'tomorrow',
+  'month',
+  'coming',
+  'days',
+  '7',
+  '30',
   'register',
   'sign',
   'up',
@@ -133,7 +141,18 @@ const STOP = new Set([
   'some',
 ]);
 
-function searchArgs(msg: string): Record<string, unknown> {
+/** Date phrases a real model would turn into from/to (inclusive, campus-local dates). */
+function dateRange(msg: string, today: string): { from: string; to: string } | undefined {
+  if (/\btoday\b|\btonight\b/.test(msg)) return { from: today, to: today };
+  if (/\btomorrow\b/.test(msg)) return { from: addDays(today, 1), to: addDays(today, 1) };
+  if (/\bnext week\b/.test(msg)) return { from: addDays(today, 7), to: addDays(today, 13) };
+  if (/\b(this week|coming week|next 7 days)\b/.test(msg)) return { from: today, to: addDays(today, 6) };
+  if (/\b(this month|next 30 days)\b/.test(msg)) return { from: today, to: addDays(today, 29) };
+  return undefined;
+}
+
+function searchArgs(msg: string, today: string): Record<string, unknown> {
+  const range = dateRange(msg, today);
   const category = CATEGORIES.find((c) => msg.includes(c));
   const words = msg
     .replace(/[^a-z0-9 ]/g, ' ')
@@ -141,6 +160,7 @@ function searchArgs(msg: string): Record<string, unknown> {
     .filter((w) => w && !STOP.has(w) && w !== category);
   return {
     ...(category ? { category } : {}),
+    ...(range ?? {}),
     ...(words.length ? { query: words.slice(0, 2).join(' ') } : {}),
     page_size: 6,
   };

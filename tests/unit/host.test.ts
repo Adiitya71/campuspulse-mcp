@@ -140,3 +140,28 @@ describe('agent loop with the mock provider (real MCP server in memory)', () => 
     await client.close();
   });
 });
+
+describe('mock provider date phrases', () => {
+  const ask = async (text: string) => {
+    const res = await new MockProvider().generate({
+      system: '',
+      history: [{ role: 'user', text }],
+      tools: [{ name: 'search_events', description: '', inputSchema: { type: 'object' } }],
+      context: { role: 'student', userName: 'Test', today: '2026-12-11' },
+    });
+    return res.calls?.[0]?.args;
+  };
+  it('"this week" becomes a 7-day from/to range plus the category', async () => {
+    expect(await ask('show tech events this week')).toEqual({
+      category: 'tech',
+      from: '2026-12-11',
+      to: '2026-12-17',
+      page_size: 6,
+    });
+  });
+  it('"tomorrow" and "next week" map to the right dates; no phrase means no range', async () => {
+    expect(await ask('sports events tomorrow')).toMatchObject({ from: '2026-12-12', to: '2026-12-12' });
+    expect(await ask('workshops next week')).toMatchObject({ from: '2026-12-18', to: '2026-12-24' });
+    expect(await ask('find cultural events')).not.toHaveProperty('from');
+  });
+});

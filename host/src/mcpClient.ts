@@ -15,10 +15,17 @@ export interface DemoUser {
   api_key: string;
 }
 
-/** Demo personas: the first seeded user of each role (keys from .keys.local.json, never sent to the browser). */
-export function loadDemoUsers(file = path.resolve('.keys.local.json')): Record<Role, DemoUser> {
+/** All seeded users with their API keys (from .keys.local.json; keys never leave the host server). */
+export function loadSeededUsers(file = path.resolve('.keys.local.json')): DemoUser[] {
   if (!fs.existsSync(file)) throw new Error('No .keys.local.json. Run `npm run seed` first.');
   const keys = JSON.parse(fs.readFileSync(file, 'utf8')) as DemoUser[];
+  const order: Record<Role, number> = { admin: 0, organizer: 1, student: 2 };
+  return [...keys].sort((a, b) => order[a.role] - order[b.role] || a.id - b.id);
+}
+
+/** Demo personas: the first seeded user of each role. */
+export function loadDemoUsers(file = path.resolve('.keys.local.json')): Record<Role, DemoUser> {
+  const keys = loadSeededUsers(file);
   const pick = (r: Role) => {
     const k = keys.find((x) => x.role === r);
     if (!k) throw new Error(`No seeded ${r}`);
@@ -38,7 +45,7 @@ class InspectingTransport implements Transport {
   private readonly started = new Map<string | number, number>();
   constructor(
     private readonly inner: Transport,
-    private readonly role: Role,
+    private readonly role: string,
     private readonly kind: 'stdio' | 'http',
   ) {
     inner.onmessage = (m, extra) => {
@@ -107,22 +114,36 @@ export interface RoleConnection {
 }
 
 /**
- * One MCP client connection per role (each authenticated with that role's API key):
- * stdio spawns a local server process per role; http connects to MCP_URL with a Bearer key.
+ * One MCP client connection per user, each authenticated with THAT user's API key:
+ * stdio spawns a local server process per user; http connects to MCP_URL with the user's Bearer key.
+ * At most MAX_OPEN connections stay open; the least recently used one is closed.
  */
 export class McpConnections {
-  private readonly conns = new Map<Role, Promise<RoleConnection>>();
+  static readonly MAX_OPEN = 6;
+  private readonly conns = new Map<number, Promise<RoleConnection>>();
+  private readonly byId: Map<number, DemoUser>;
   constructor(
     private readonly cfg: HostConfig,
-    private readonly users: Record<Role, DemoUser>,
-  ) {}
+    users: DemoUser[],
+  ) {
+    this.byId = new Map(users.map((u) => [u.id, u]));
+  }
 
-  get(role: Role): Promise<RoleConnection> {
-    let c = this.conns.get(role);
-    if (!c) {
-      c = this.open(role);
-      c.catch(() => this.conns.delete(role));
-      this.conns.set(role, c);
+  get(userId: number): Promise<RoleConnection> {
+    let c = this.conns.get(userId);
+    if (c) {
+      this.conns.delete(userId); // re-insert = mark most recently used
+    } else {
+      const user = this.byId.get(userId);
+      if (!user) return Promise.reject(new Error(`Unknown user #${userId}`));
+      c = this.open(user);
+      c.catch(() => this.conns.delete(userId));
+    }
+    this.conns.set(userId, c);
+    while (this.conns.size > McpConnections.MAX_OPEN) {
+      const [oldest, p] = this.conns.entries().next().value!;
+      this.conns.delete(oldest);
+      void p.then((x) => x.client.close()).catch(() => undefined);
     }
     return c;
   }
@@ -132,8 +153,8 @@ export class McpConnections {
     this.conns.clear();
   }
 
-  private async open(role: Role): Promise<RoleConnection> {
-    const user = this.users[role];
+  private async open(user: DemoUser): Promise<RoleConnection> {
+    const role = user.role;
     const inner: Transport =
       this.cfg.MCP_TRANSPORT === 'http'
         ? new StreamableHTTPClientTransport(new URL(this.cfg.MCP_URL), {
@@ -150,7 +171,7 @@ export class McpConnections {
             stderr: 'inherit',
           });
     const client = new Client({ name: 'campuspulse-host', version: '1.0.0' });
-    await client.connect(new InspectingTransport(inner, role, this.cfg.MCP_TRANSPORT));
+    await client.connect(new InspectingTransport(inner, `${role} #${user.id}`, this.cfg.MCP_TRANSPORT));
     let toolCache: Tool[] | undefined;
     const tools = async () => (toolCache ??= (await client.listTools()).tools);
     return {

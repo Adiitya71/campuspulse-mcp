@@ -1,9 +1,9 @@
 /**
  * Browser side of the CampusPulse host (bundled to host/public/app.js).
- * - chat UI + role switcher talking to the host backend (/api/*)
- * - renders ui:// views in a double-iframe sandbox using the official ext-apps AppBridge
+ * - chat UI + user switcher talking to the host backend (/api/*); each user's MCP connection uses that user's key
+ * - renders ui:// views inline as cards, in a double-iframe sandbox, using the official ext-apps AppBridge
  * - protocol inspector: server-sent JSON-RPC log + the iframe bridge traffic
- * All dynamic text is set with textContent.
+ * All dynamic text is set with textContent (no innerHTML).
  */
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge';
 import type { CallToolResult, JSONRPCMessage, Transport } from '@modelcontextprotocol/client';
@@ -16,8 +16,13 @@ interface Step {
   uiResourceUri?: string;
   ms: number;
 }
+interface User {
+  id: number;
+  name: string;
+  role: Role;
+}
 interface Config {
-  roles: Array<{ role: Role; name: string; userId: number }>;
+  users: User[];
   llm: string;
   transport: string;
   sandboxOrigin: string;
@@ -41,30 +46,65 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (text !== undefined) e.textContent = text;
   return e;
 };
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Small stroke icon from a path string (static, trusted markup only). */
+function icon(d: string, size = 16): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', d);
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke', 'currentColor');
+  p.setAttribute('stroke-width', '2');
+  p.setAttribute('stroke-linecap', 'round');
+  p.setAttribute('stroke-linejoin', 'round');
+  svg.append(p);
+  return svg;
+}
+const ICONS = {
+  pulse: 'M3 12h4l2-5 4 10 2-5h6',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
+};
 
-const SUGGESTIONS: Record<Role, string[]> = {
+/** Suggestions per role: [prompt, short description]. The first ones also fill the welcome cards. */
+const SUGGESTIONS: Record<Role, Array<[string, string]>> = {
   student: [
-    'Find tech events',
-    'Register me for the garba night',
-    'Tell me about event #13',
-    'Show registration analytics',
+    ['Show tech events this week', 'Search with a date range, shown as an events board'],
+    ['Find tech events', 'Browse upcoming tech events'],
+    ['Register me for the garba night', 'Search, then register you, in one turn'],
+    ['Tell me about event #13', 'Details with the live weather forecast'],
+    ['Show registration analytics', 'Organizer-only: see how RBAC answers'],
   ],
   organizer: [
-    'Best slot for a 2h event at the Central Lawn',
-    'Show registration analytics',
-    'Find sports events',
+    ['Best slot for a 2h event at the Central Lawn', 'Weather-aware slot ranking'],
+    ['Show registration analytics', 'Dashboard for your own events'],
+    ['Find sports events', 'Search the events board'],
+    ['Show tech events this week', 'Search with a date range'],
   ],
   admin: [
-    'Show registration analytics',
-    'Find placement events',
-    'Best slot for a 3h event at the Sports Ground',
+    ['Show registration analytics', 'Dashboard across all events'],
+    ['Find placement events', 'Search the events board'],
+    ['Best slot for a 3h event at the Sports Ground', 'Weather-aware slot ranking'],
+    ['Show tech events this week', 'Search with a date range'],
   ],
+};
+const VIEW_TITLES: Record<string, string> = {
+  'ui://campuspulse/events.html': 'Events board',
+  'ui://campuspulse/schedule.html': 'Schedule',
+  'ui://campuspulse/dashboard.html': 'Registration dashboard',
 };
 
 const state = {
   sessionId: '',
   role: 'student' as Role,
+  user: null as User | null,
   cfg: null as Config | null,
+  busy: false,
+  started: false,
   theme:
     (localStorage.getItem('cp-theme') as 'light' | 'dark' | null) ??
     (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
@@ -78,13 +118,34 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
       ? {}
       : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
   );
-  const data = (await res.json()) as T & { error?: string };
+  let data: T & { error?: string };
+  try {
+    data = (await res.json()) as T & { error?: string };
+  } catch {
+    throw new Error(`Unexpected response from the host (HTTP ${res.status})`);
+  }
   if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
   return data;
 }
 
+const initials = (name: string) =>
+  name
+    .replace(/^(Dr|Prof)\.?\s+/i, '')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('');
+
+function setStatus(kind: 'connecting' | 'ok' | 'error', text: string): void {
+  const pill = $('meta');
+  pill.dataset.state = kind;
+  pill.querySelector('.status-text')!.textContent = text;
+}
+
 // ---------------- inspector ----------------
 const log = $<HTMLOListElement>('log');
+const logCount = $('log-count');
+let logTotal = 0;
 function logEntry(e: LogEntry): void {
   const isNotif = e.kind === 'notification';
   const li = el('li', `k-${e.kind}`);
@@ -92,16 +153,14 @@ function logEntry(e: LogEntry): void {
   li.dataset.kind = e.kind;
   const det = el('details');
   const sum = el('summary');
+  const label = e.method ?? (e.kind === 'error' ? 'error' : 'result');
   sum.append(
     el('span', e.dir === 'out' ? 'dir-out' : 'dir-in', e.dir === 'out' ? '→' : '←'),
-    el('span', 'tag', e.transport === 'postMessage' ? 'bridge' : `${e.role}`),
-    el(
-      'span',
-      'method',
-      `${e.method ?? (e.kind === 'error' ? 'error' : 'result')}${e.id !== undefined ? ` #${e.id}` : ''}`,
-    ),
+    el('span', 'tag', e.transport === 'postMessage' ? 'bridge' : e.role),
+    el('span', 'method', `${label}${e.id !== undefined ? ` #${e.id}` : ''}`),
     el('span', 'ms', e.ms !== undefined ? `${e.ms} ms` : ''),
   );
+  sum.title = `${e.dir === 'out' ? 'Sent' : 'Received'} ${e.kind} via ${e.transport}`;
   det.append(sum);
   det.addEventListener('toggle', () => {
     if (det.open && det.childElementCount === 1)
@@ -109,9 +168,11 @@ function logEntry(e: LogEntry): void {
   });
   li.append(det);
   applyFilter(li, isNotif);
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   log.append(li);
   if (log.childElementCount > 600) log.firstElementChild?.remove();
-  log.scrollTop = log.scrollHeight;
+  logCount.textContent = String(++logTotal);
+  if (atBottom) log.scrollTop = log.scrollHeight;
 }
 function applyFilter(li: HTMLElement, isNotif = li.dataset.kind === 'notification'): void {
   const showBridge = $<HTMLInputElement>('show-bridge').checked;
@@ -123,12 +184,20 @@ function applyFilter(li: HTMLElement, isNotif = li.dataset.kind === 'notificatio
     log.querySelectorAll('li').forEach((li) => applyFilter(li as HTMLElement)),
   ),
 );
-$('clear-inspector').addEventListener('click', () => (log.textContent = ''));
-$('toggle-inspector').addEventListener('click', (e) => {
-  const layout = document.querySelector('.layout')!;
-  const hidden = layout.classList.toggle('no-inspector');
-  (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(!hidden));
+$('clear-inspector').addEventListener('click', () => {
+  log.textContent = '';
+  logTotal = 0;
+  logCount.textContent = '0';
 });
+function setInspector(open: boolean): void {
+  document.querySelector('.layout')!.classList.toggle('no-inspector', !open);
+  $('toggle-inspector').setAttribute('aria-pressed', String(open));
+  localStorage.setItem('cp-inspector', open ? '1' : '0');
+}
+$('toggle-inspector').addEventListener('click', () =>
+  setInspector($('toggle-inspector').getAttribute('aria-pressed') !== 'true'),
+);
+$('close-inspector').addEventListener('click', () => setInspector(false));
 new EventSource('/api/inspector').onmessage = (m) => logEntry(JSON.parse(m.data as string) as LogEntry);
 
 /** Wraps the iframe PostMessageTransport so bridge traffic also shows in the inspector. */
@@ -170,15 +239,41 @@ function describe(dir: 'in' | 'out', m: JSONRPCMessage): LogEntry {
 }
 
 // ---------------- UI resources in the sandbox ----------------
+/** Renders a ui:// view as a card: header (title, URI, sandbox badge) + iframe with a loading skeleton. */
 async function mountView(container: HTMLElement, step: Step): Promise<void> {
-  const label = el('div', 'view-label', `${step.uiResourceUri} · rendered in a sandboxed iframe`);
+  const uri = step.uiResourceUri!;
+  const card = el('section', 'view-card');
+  card.setAttribute('aria-label', VIEW_TITLES[uri] ?? 'App view');
+  const head = el('header', 'view-head');
+  const badge = el('span', 'badge secure');
+  badge.append(icon(ICONS.lock, 11), document.createTextNode(' sandboxed'));
+  badge.title = 'Rendered in a cross-origin sandbox proxy, inner frame has an opaque origin';
+  head.append(
+    icon(ICONS.grid, 14),
+    el('span', 'title', VIEW_TITLES[uri] ?? 'App view'),
+    el('span', 'uri', uri),
+    badge,
+  );
+  const body = el('div', 'view-body loading');
+  const skel = el('div', 'skeleton');
+  skel.setAttribute('aria-label', 'Loading view');
+  for (let i = 0; i < 4; i++) skel.append(el('i'));
   const frame = el('iframe', 'view-frame') as HTMLIFrameElement;
-  frame.title = `${step.tool} view`;
+  frame.title = `${VIEW_TITLES[uri] ?? step.tool} (MCP App view)`;
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  body.append(skel, frame);
+  card.append(head, body);
+  container.append(card);
+  const fail = (msg: string) => {
+    body.classList.remove('loading');
+    frame.remove();
+    skel.remove();
+    body.append(el('div', 'view-error', `Could not render this view: ${msg}`));
+  };
   try {
     const { html, meta } = await api<{ html: string; meta?: { ui?: { csp?: Record<string, string[]> } } }>(
       '/api/ui',
-      { sessionId: state.sessionId, uri: step.uiResourceUri },
+      { sessionId: state.sessionId, uri },
     );
     const bridge = new AppBridge(
       null,
@@ -195,7 +290,7 @@ async function mountView(container: HTMLElement, step: Step): Promise<void> {
       },
     );
     state.bridges.add(bridge);
-    // callServerTool from the view -> host backend -> MCP server (same role, same API key, same RBAC).
+    // callServerTool from the view -> host backend -> MCP server (same user, same API key, same RBAC).
     bridge.oncalltool = (params) =>
       api<CallToolResult>('/api/tool-call', {
         sessionId: state.sessionId,
@@ -223,84 +318,136 @@ async function mountView(container: HTMLElement, step: Step): Promise<void> {
       });
     });
     bridge.addEventListener('initialized', () => {
+      body.classList.remove('loading');
       void bridge.sendToolInput({ arguments: step.args });
       void bridge.sendToolResult(step.result);
     });
-    container.append(frame, label);
     const sandbox = new URL('/sandbox.html', state.cfg!.sandboxOrigin);
     sandbox.searchParams.set('host', location.origin);
     await bridge.connect(
       new LoggedTransport(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!)),
     );
     frame.src = sandbox.toString();
+    setTimeout(() => {
+      if (body.classList.contains('loading')) fail('the view did not start within 15 seconds.');
+    }, 15_000);
   } catch (err) {
-    container.append(el('div', 'view-label', `Could not render view: ${(err as Error).message}`));
+    fail((err as Error).message);
   }
 }
 
 // ---------------- chat ----------------
 const messages = $<HTMLOListElement>('messages');
 const input = $<HTMLInputElement>('input');
+const sendBtn = $<HTMLButtonElement>('send');
 
-function addUser(text: string): void {
-  messages.append(el('li', 'msg user', text));
+function scrollChat(): void {
   messages.scrollTop = messages.scrollHeight;
 }
 
-function stepCard(s: Step): HTMLElement {
-  const d = el('details', 'step');
-  const sum = el('summary');
-  const err = s.result.isError === true;
-  sum.append(
-    el('span', '', '🔧'),
-    el('span', 'tool', s.tool),
-    el('span', 'muted', JSON.stringify(s.args)),
-    el('span', err ? 'err' : 'ok', err ? 'error' : 'ok'),
-    el('span', 'muted', `${s.ms} ms`),
-  );
-  d.append(sum);
-  d.addEventListener('toggle', () => {
-    if (d.open && d.childElementCount === 1) d.append(el('pre', '', JSON.stringify(s.result, null, 2)));
-  });
-  return d;
+function assistantShell(): { li: HTMLElement; body: HTMLElement } {
+  const li = el('li', 'msg assistant');
+  const av = el('span', 'ai-avatar');
+  av.append(icon(ICONS.pulse, 16));
+  const body = el('div', 'body');
+  li.append(av, body);
+  return { li, body };
+}
+
+function addUser(text: string): void {
+  messages.querySelector('.welcome')?.remove();
+  const li = el('li', 'msg user');
+  li.append(el('div', 'bubble', text));
+  messages.append(li);
+  scrollChat();
+}
+
+/** Tool call chip ("search_events ✓ 120ms"); click toggles the arguments + result. */
+function toolChips(steps: Step[]): HTMLElement {
+  const wrap = el('div', 'chips');
+  const details: HTMLElement[] = [];
+  for (const s of steps) {
+    const err = s.result.isError === true;
+    const chip = el('button', `chip ${err ? 'err' : 'ok'}`) as HTMLButtonElement;
+    chip.type = 'button';
+    chip.setAttribute('aria-expanded', 'false');
+    chip.title = err ? 'Tool returned an error. Click for details' : 'Click for arguments and result';
+    chip.append(el('span', 'name', s.tool), el('span', 'st', err ? '✕' : '✓'), el('span', 'ms', `${s.ms}ms`));
+    const detail = el('div', 'chip-detail');
+    detail.hidden = true;
+    chip.addEventListener('click', () => {
+      const open = detail.hidden;
+      details.forEach((d) => (d.hidden = true));
+      wrap.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-expanded', 'false'));
+      if (open) {
+        if (!detail.childElementCount) {
+          detail.append(
+            el('h4', '', 'Arguments'),
+            el('pre', '', JSON.stringify(s.args, null, 2)),
+            el('h4', '', err ? 'Error result' : 'Result'),
+            el('pre', '', JSON.stringify(s.result.structuredContent ?? s.result.content, null, 2)),
+          );
+        }
+        detail.hidden = false;
+        chip.setAttribute('aria-expanded', 'true');
+      }
+    });
+    details.push(detail);
+    wrap.append(chip);
+  }
+  const box = el('div');
+  box.append(wrap, ...details);
+  return box;
+}
+
+function setBusy(busy: boolean): void {
+  state.busy = busy;
+  sendBtn.disabled = busy;
+  $<HTMLSelectElement>('role').disabled = busy;
+  $('suggestions')
+    .querySelectorAll('button')
+    .forEach((b) => ((b as HTMLButtonElement).disabled = busy));
 }
 
 async function send(text: string): Promise<void> {
-  if (!text.trim()) return;
+  if (!text.trim() || state.busy || !state.sessionId) return;
   addUser(text);
-  const li = el('li', 'msg assistant');
-  const typing = el('div', 'typing', 'Thinking…');
-  li.append(typing);
+  const { li, body } = assistantShell();
+  const typing = el('div', 'typing');
+  const dots = el('span', 'dots');
+  dots.append(el('i'), el('i'), el('i'));
+  typing.append(dots, document.createTextNode('Thinking and calling tools…'));
+  body.append(typing);
   messages.append(li);
-  messages.scrollTop = messages.scrollHeight;
+  scrollChat();
+  setBusy(true);
   try {
     const out = await api<{ reply: string; steps: Step[]; error?: string }>('/api/chat', {
       sessionId: state.sessionId,
       message: text,
     });
     typing.remove();
-    if (out.steps.length) {
-      const steps = el('div', 'steps');
-      out.steps.forEach((s) => steps.append(stepCard(s)));
-      li.append(steps);
-    }
+    if (out.steps.length) body.append(toolChips(out.steps));
+    body.append(el('div', 'bubble', out.reply));
+    if (out.error) li.classList.add('error');
     // Render the UI of the last tool that has one (search -> register flows show the board once).
     const withUi = [...out.steps].reverse().find((s) => s.uiResourceUri);
-    if (withUi) await mountView(li, withUi);
-    const bubble = el('div', 'bubble', out.reply);
-    li.append(bubble);
-    if (out.error) li.classList.add('error');
+    if (withUi) await mountView(body, withUi);
   } catch (err) {
     typing.remove();
     li.classList.add('error');
-    li.append(el('div', 'bubble', `Error: ${(err as Error).message}`));
+    body.append(el('div', 'bubble', `Something went wrong: ${(err as Error).message}`));
+  } finally {
+    setBusy(false);
+    scrollChat();
+    input.focus();
   }
-  messages.scrollTop = messages.scrollHeight;
 }
 
 $<HTMLFormElement>('composer').addEventListener('submit', (e) => {
   e.preventDefault();
   const t = input.value;
+  if (!t.trim() || state.busy) return;
   input.value = '';
   void send(t);
 });
@@ -308,7 +455,7 @@ $<HTMLFormElement>('composer').addEventListener('submit', (e) => {
 function renderSuggestions(): void {
   const box = $('suggestions');
   box.textContent = '';
-  for (const s of SUGGESTIONS[state.role]) {
+  for (const [s] of SUGGESTIONS[state.role]) {
     const b = el('button', '', s) as HTMLButtonElement;
     b.type = 'button';
     b.addEventListener('click', () => void send(s));
@@ -316,23 +463,72 @@ function renderSuggestions(): void {
   }
 }
 
-async function startSession(role: Role): Promise<void> {
+/** Empty state: greeting + example cards for the current role. */
+function renderWelcome(user: User): void {
+  const li = el('li', 'welcome');
+  const mark = el('div', 'mark');
+  mark.append(icon(ICONS.pulse, 28));
+  const tools =
+    user.role === 'student'
+      ? 'search, event details and registration'
+      : 'search, registration, event creation, weather-aware scheduling and analytics';
+  li.append(
+    mark,
+    el(
+      'h1',
+      '',
+      `Hi ${user.name.replace(/^(Dr|Prof)\.?\s+/i, '').split(' ')[0]}, what's happening on campus?`,
+    ),
+    el(
+      'p',
+      '',
+      `You are signed in as ${user.role}, so you can use ${tools}. Pick an example or ask anything.`,
+    ),
+  );
+  const cards = el('div', 'cards');
+  for (const [prompt, hint] of SUGGESTIONS[user.role].slice(0, 4)) {
+    const b = el('button') as HTMLButtonElement;
+    b.type = 'button';
+    b.append(el('strong', '', prompt), el('span', '', hint));
+    b.addEventListener('click', () => void send(prompt));
+    cards.append(b);
+  }
+  li.append(cards);
+  messages.append(li);
+}
+
+async function startSession(userId: number): Promise<void> {
+  const user = state.cfg!.users.find((u) => u.id === userId) ?? state.cfg!.users[0]!;
+  setStatus('connecting', 'Connecting…');
   const s = await api<{ sessionId: string; role: Role; user: { name: string; id: number } }>('/api/session', {
-    role,
+    userId: user.id,
   });
   state.sessionId = s.sessionId;
   state.role = s.role;
-  localStorage.setItem('cp-role', role);
-  $('who').textContent = `${s.user.name} (user #${s.user.id})`;
-  messages.textContent = '';
+  state.user = user;
+  localStorage.setItem('cp-user', String(user.id));
+  $<HTMLSelectElement>('role').value = String(user.id);
+  const who = $('who');
+  who.textContent = s.role;
+  who.dataset.role = s.role;
+  who.title = `${s.user.name} (user #${s.user.id})`;
+  const av = $('avatar');
+  av.textContent = initials(user.name);
+  av.dataset.role = s.role;
   state.bridges.forEach((b) => void b.teardownResource({}).catch(() => undefined));
   state.bridges.clear();
-  const hello = el('li', 'msg assistant');
-  hello.append(
-    el('div', 'bubble', `Hi ${s.user.name}! You are signed in as ${role}. Try one of the suggestions below.`),
-  );
-  messages.append(hello);
+  messages.textContent = '';
+  if (state.started) {
+    const note = el('li', 'msg system');
+    note.append(
+      el('span', 'divider', `Switched to ${user.name} · new MCP connection with their own API key`),
+    );
+    messages.append(note);
+  }
+  state.started = true;
+  renderWelcome(user);
   renderSuggestions();
+  setStatus('ok', `LLM: ${state.cfg!.llm} · MCP: ${state.cfg!.transport}`);
 }
 
 function applyTheme(): void {
@@ -345,22 +541,60 @@ $('theme').addEventListener('click', () => {
   applyTheme();
 });
 
+function fillUsers(users: User[]): void {
+  const sel = $<HTMLSelectElement>('role');
+  sel.textContent = '';
+  const groups: Array<[Role, string]> = [
+    ['admin', 'Admin'],
+    ['organizer', 'Organizers'],
+    ['student', 'Students'],
+  ];
+  for (const [role, label] of groups) {
+    const g = el('optgroup') as HTMLOptGroupElement;
+    g.label = label;
+    for (const u of users.filter((x) => x.role === role)) {
+      const o = el('option', '', u.name) as HTMLOptionElement;
+      o.value = String(u.id);
+      o.dataset.role = u.role;
+      g.append(o);
+    }
+    if (g.childElementCount) sel.append(g);
+  }
+  sel.disabled = false;
+}
+
+function showStartupError(err: Error): void {
+  setStatus('error', 'Host unavailable');
+  messages.textContent = '';
+  const li = el('li', 'startup-error');
+  const retry = el('button', 'btn', 'Retry') as HTMLButtonElement;
+  retry.type = 'button';
+  retry.addEventListener('click', () => location.reload());
+  li.append(
+    el('h2', '', 'Could not connect to the CampusPulse host'),
+    el(
+      'p',
+      '',
+      `${err.message}. Check that \`npm run start:host\` is running and the database is seeded (\`npm run seed\`).`,
+    ),
+    retry,
+  );
+  messages.append(li);
+}
+
 async function main(): Promise<void> {
   applyTheme();
+  setInspector(localStorage.getItem('cp-inspector') !== '0');
   state.cfg = await api<Config>('/api/config');
-  $('meta').textContent = `LLM: ${state.cfg.llm} · MCP: ${state.cfg.transport}`;
+  if (!state.cfg.users.length) throw new Error('No seeded users');
+  fillUsers(state.cfg.users);
   const sel = $<HTMLSelectElement>('role');
-  for (const r of state.cfg.roles) {
-    const o = el('option', '', `${r.role} (${r.name})`) as HTMLOptionElement;
-    o.value = r.role;
-    sel.append(o);
-  }
-  const saved = (localStorage.getItem('cp-role') as Role | null) ?? 'student';
-  sel.value = saved;
-  sel.addEventListener('change', () => void startSession(sel.value as Role));
-  await startSession(saved);
+  sel.addEventListener('change', () => {
+    void startSession(Number(sel.value)).catch((e: unknown) => showStartupError(e as Error));
+  });
+  const saved = Number(localStorage.getItem('cp-user'));
+  const first = state.cfg.users.find((u) => u.role === 'student') ?? state.cfg.users[0]!;
+  await startSession(state.cfg.users.some((u) => u.id === saved) ? saved : first.id);
   input.focus();
 }
-void main().catch((err: unknown) => {
-  messages.append(el('li', 'msg assistant error', `Startup failed: ${(err as Error).message}`));
-});
+void main().catch((err: unknown) => showStartupError(err as Error));
