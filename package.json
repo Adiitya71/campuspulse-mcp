@@ -20,7 +20,8 @@
     "start:stdio": "tsx server/src/index.stdio.ts",
     "start:http": "tsx server/src/index.http.ts",
     "start:host": "tsx host/src/server.ts",
-    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/e2e-browser.ts"
+    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/e2e-browser.ts",
+    "test:report": "tsx scripts/test-report.ts"
   },
   "author": "",
   "license": "MIT",
