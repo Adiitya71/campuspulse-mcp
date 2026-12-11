@@ -2,11 +2,15 @@
  * Lighthouse gate for the host page (needs the stack running: npm run dev:all).
  * Runs desktop + mobile, light + dark; fails if performance, accessibility or best practices < 95.
  * Chrome: CHROME_PATH, or the standard macOS / Linux locations.
+ * Dark mode: Chrome has no flag Lighthouse honours, so each run uses a fresh profile whose localStorage already
+ * holds the app's own theme choice (cp-theme), and Lighthouse is told not to reset storage. The profile is
+ * checked to apply the scheme before each run (checked by eye once: Lighthouse's screenshot is dark).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { chromium } from '@playwright/test';
 
 const URL = process.env.HOST_URL ?? 'http://localhost:5173/';
 const MIN = 95;
@@ -27,7 +31,16 @@ let failed = false;
 for (const form of ['desktop', 'mobile'] as const) {
   for (const scheme of ['light', 'dark'] as const) {
     const out = path.join(tmp, `${form}-${scheme}.json`);
-    const flags = `--headless=new --blink-settings=preferredColorScheme=${scheme === 'dark' ? 1 : 0}`;
+    const profile = path.join(tmp, `profile-${form}-${scheme}`);
+    const ctx = await chromium.launchPersistentContext(profile, { executablePath: chrome, headless: true });
+    const page = await ctx.newPage();
+    await page.goto(URL);
+    await page.evaluate((t) => localStorage.setItem('cp-theme', t), scheme);
+    await page.reload();
+    const seen = await page.evaluate(() => document.documentElement.dataset.scheme);
+    await ctx.close();
+    if (seen !== scheme) throw new Error(`profile did not apply ${scheme} (data-scheme=${seen})`);
+    const flags = `--headless=new --user-data-dir=${profile}`;
     execFileSync(
       'npx',
       [
@@ -36,6 +49,7 @@ for (const form of ['desktop', 'mobile'] as const) {
         ...(form === 'desktop' ? ['--preset=desktop'] : []),
         '--only-categories=performance,accessibility,best-practices',
         `--chrome-flags=${flags}`,
+        '--disable-storage-reset',
         '--output=json',
         `--output-path=${out}`,
         '--quiet',

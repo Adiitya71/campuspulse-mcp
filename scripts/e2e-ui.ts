@@ -14,6 +14,7 @@
  * Browsers (once, stored in node_modules):
  *   PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit
  */
+import fs from 'node:fs';
 import { chromium, webkit, type BrowserType, type Frame, type Page } from '@playwright/test';
 import { startUiStack } from './lib/uiStack.js';
 
@@ -48,6 +49,14 @@ async function viewFrame(p: Page, selector: string): Promise<Frame> {
     if (Date.now() > deadline) throw new Error(`no view frame containing ${selector}`);
     await p.waitForTimeout(100);
   }
+}
+const AXE = fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8');
+/** WCAG 2.x A/AA + best-practice violations inside a view frame (Lighthouse cannot see into sandboxed iframes). */
+async function axeViolations(f: Frame): Promise<string[]> {
+  await f.evaluate(AXE);
+  return (await f.evaluate(
+    `axe.run(document,{runOnly:['wcag2a','wcag2aa','wcag21aa','best-practice']}).then(r=>r.violations.map(v=>v.id+' x'+v.nodes.length+' '+v.nodes[0].target.join(' ')))`,
+  )) as string[];
 }
 const connected = (p: Page) => p.waitForSelector('#meta[data-state="ok"]', { timeout: 15_000 });
 const toolCount = async (p: Page) => Number(/(\d+) tools/.exec((await p.textContent('#meta')) ?? '')?.[1]);
@@ -305,6 +314,24 @@ async function run(type: BrowserType): Promise<void> {
       return `${cards} event cards, detail, ${kpis} KPIs + chart`;
     });
 
+    await check('accessibility (axe, WCAG AA) inside the analytics view, light and dark', async () => {
+      const f = await viewFrame(page, '.kpi');
+      const bad: string[] = [];
+      for (const theme of ['light', 'dark'] as const) {
+        if ((await page.getAttribute('html', 'data-scheme')) !== theme) {
+          await page.click('#theme');
+          await f.waitForFunction((t) => document.documentElement.dataset.theme === t, theme, {
+            timeout: 5000,
+          });
+          await page.waitForTimeout(400);
+        }
+        bad.push(...(await axeViolations(f)).map((v) => `${theme}: ${v}`));
+      }
+      if ((await page.getAttribute('html', 'data-scheme')) !== 'light') await page.click('#theme');
+      if (bad.length) throw new Error(bad.slice(0, 3).join(' | '));
+      return 'no violations in light or dark';
+    });
+
     await check('a view can go full screen and Esc returns', async () => {
       await page.click('.view-full');
       await page.waitForSelector('.view-card.is-fullscreen');
@@ -410,6 +437,45 @@ async function run(type: BrowserType): Promise<void> {
       await c.close();
       return `tabs at y=${m.railTop}/${m.h}, sheet ${sheet}px`;
     });
+
+    // ---- the browser's own CSP audit (Chromium DevTools "Issues"): nothing may violate our strict CSP ----
+    if (engine === 'chromium')
+      await check(
+        'no CSP issues reported by the browser (no eval, no inline script beyond the hashed one)',
+        async () => {
+          const c = await browser.newContext();
+          const p = await c.newPage();
+          const cdp = await c.newCDPSession(p);
+          const issues: string[] = [];
+          type CspIssue = {
+            issue: {
+              code: string;
+              details: {
+                contentSecurityPolicyIssueDetails?: {
+                  violatedDirective?: string;
+                  contentSecurityPolicyViolationType?: string;
+                };
+              };
+            };
+          };
+          cdp.on('Audits.issueAdded', (e: unknown) => {
+            const { issue } = e as CspIssue;
+            const d = issue.details.contentSecurityPolicyIssueDetails;
+            issues.push(
+              `${issue.code} ${d?.violatedDirective ?? ''} ${d?.contentSecurityPolicyViolationType ?? ''}`,
+            );
+          });
+          await cdp.send('Audits.enable');
+          await p.goto(host.hostUrl);
+          await connected(p);
+          await p.fill('#input', 'show tech events this week');
+          await p.press('#input', 'Enter');
+          await viewFrame(p, 'article.card');
+          await p.waitForTimeout(500);
+          await c.close();
+          if (issues.length) throw new Error(issues.join(' | '));
+        },
+      );
 
     // ---- error state: MCP server unreachable ----
     await check('MCP server down: red banner with reason + Retry, never stuck on "Connecting…"', async () => {

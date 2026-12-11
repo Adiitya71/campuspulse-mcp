@@ -28,6 +28,8 @@
 
   /* ---- accent: electric indigo -> violet ---- */
   --accent: light-dark(oklch(0.53 0.235 277), oklch(0.6 0.2 280));
+  /* Filled buttons carry near-white text: the dark-mode accent is too light for that (4.1:1), so it has its own step (>= 4.5:1). */
+  --accent-solid: light-dark(oklch(0.53 0.235 277), oklch(0.54 0.21 280));
   --accent-hover: light-dark(oklch(0.48 0.235 279), oklch(0.66 0.19 282));
   --accent-2: light-dark(oklch(0.56 0.25 300), oklch(0.64 0.22 302));
   --accent-fg: oklch(0.99 0 0);

@@ -64,7 +64,7 @@ by `npm run screenshots` from the real running stack (mock LLM, seeded data).
   [ui/src/styles/tokens.css](ui/src/styles/tokens.css) (OKLCH, one indigo→violet accent).
 - **Quality gates:** each view is under 60 kB gzipped (the build fails otherwise), the host JS is about
   67 kB gzipped, and `npm run test:lighthouse` requires Lighthouse ≥ 95 for performance, accessibility and
-  best practices, on desktop and mobile, light and dark. Respects `prefers-reduced-motion`.
+  best practices, on desktop and mobile, light and dark (currently 100 in all four), and `test:ui` runs axe (WCAG AA) inside the views. Respects `prefers-reduced-motion`.
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Plan: [docs/PLAN.md](docs/PLAN.md). How each mark
 in the rubric is evidenced: [docs/RUBRIC_MAP.md](docs/RUBRIC_MAP.md).
@@ -107,7 +107,7 @@ Run things individually:
 | All automated tests | `npm test` | Unit, integration, security and UI-in-jsdom (110 tests). |
 | End-to-end smoke | `npm run smoke` | Runs the real servers over stdio and HTTP, plus the host with the mock LLM. |
 | Browser e2e | `npm run test:e2e` | Uses headless Chromium. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell` |
-| Host UI check | `npm run test:ui` | Chromium **and WebKit**, against the MCP server over HTTP (36 checks): tokens and fonts, ⌘K palette, role switch changes the tools, composer keys, **keyboard-only registration**, views render (never "could not render"), full screen, inspector tabs, theme persistence, all 23 users, phone layout, and the error states (MCP down, blocked script, sandbox headers). Fails on any navigation, console error or failed request. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit` |
+| Host UI check | `npm run test:ui` | Chromium **and WebKit**, against the MCP server over HTTP (39 checks, including axe accessibility inside the sandboxed views and a CSP-issues check): tokens and fonts, ⌘K palette, role switch changes the tools, composer keys, **keyboard-only registration**, views render (never "could not render"), full screen, inspector tabs, theme persistence, all 23 users, phone layout, and the error states (MCP down, blocked script, sandbox headers). Fails on any navigation, console error or failed request. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit` |
 | Screenshots | `npm run screenshots` | Chromium and WebKit × 1440×900, 1024×768, 390×844 × light and dark, plus extra scenes, into `docs/screenshots/` |
 | Lighthouse | `npm run test:lighthouse` | Needs the stack running (`npm run dev:all`) and Chrome. Fails below 95 in any category, desktop or mobile, light or dark |
 | Diagnose a running host | `npm run diagnose -- http://127.0.0.1:5173` | Prints every request, header, failure and console message in Chromium and WebKit |

@@ -58,9 +58,14 @@ export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion:
 
 /** Runs a DOM change inside a View Transition where supported (and motion is allowed). */
 export function transition(update: () => void): void {
-  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-  if (d.startViewTransition && !reducedMotion()) d.startViewTransition(update);
-  else update();
+  type VT = { ready: Promise<void>; finished: Promise<void>; updateCallbackDone: Promise<void> };
+  const d = document as Document & { startViewTransition?: (cb: () => void) => VT };
+  if (d.startViewTransition && !reducedMotion()) {
+    const t = d.startViewTransition(update);
+    // Starting a transition while one runs skips the first and rejects its promises ("Transition was
+    // skipped"). The DOM update still ran, so the rejection is expected, not an error.
+    for (const p of [t.ready, t.finished, t.updateCallbackDone]) p.catch(() => undefined);
+  } else update();
 }
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);

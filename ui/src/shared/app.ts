@@ -1,3 +1,4 @@
+import './zodJitless.js'; // must stay first
 import {
   App,
   applyDocumentTheme,

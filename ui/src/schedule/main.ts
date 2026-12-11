@@ -229,7 +229,7 @@ function renderCalendar(m: Model): void {
   }
   cal.append(hours);
   for (const d of days) {
-    const col = h('div', { class: 'day', 'aria-label': d });
+    const col = h('div', { class: 'day', role: 'group', 'aria-label': d });
     col.style.height = `${height}px`;
     for (const b of m.blocks) {
       const p = localParts(b.starts_at, m.tz);

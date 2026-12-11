@@ -121,10 +121,10 @@ h2 {
 .btn.primary {
   border-color: transparent;
   color: var(--accent-fg);
-  background: var(--k-accent);
+  background: var(--accent-solid);
 }
 .btn.primary:hover:not(:disabled) {
-  background: var(--k-accent);
+  background: var(--accent-solid);
   filter: brightness(1.08);
 }
 .btn.done {

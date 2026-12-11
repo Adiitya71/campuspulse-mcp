@@ -7,6 +7,7 @@
  * views (sandboxed ui:// cards), inspector (dock), palette (Cmd+K), theme, toast.
  * All dynamic text is set with textContent (no innerHTML).
  */
+import './zodJitless.js'; // must stay first
 import '../../../ui/src/styles/tokens.css';
 import '../styles/fonts.css';
 import '../styles/app.css';

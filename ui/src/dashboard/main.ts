@@ -131,6 +131,7 @@ function areaChart(tl: Analytics['timeline']): HTMLElement {
       height: H - B,
       class: 'hit',
       tabindex: 0,
+      role: 'group',
       'aria-label': 'Chart: use the arrow keys to read each day',
     });
     svg.append(cross, dot, hit);

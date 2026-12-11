@@ -278,3 +278,12 @@ At 2× Playwright's bundled headless Chromium sizes cross-origin iframes at half
 cramped. Real Chrome and WebKit measure correctly (checked), so it is a tooling quirk and not an app bug.
 All images are 1× so they are reproducible on any machine, with reduced motion on so animations are
 already at rest.
+
+## D27. How the redesign was verified, and what the first pass got wrong
+
+Lighthouse audits the host page only; the views live in a cross-origin sandboxed iframe it cannot enter,
+and its "dark" runs turned out to be light (the Chrome flag does nothing). Both gaps hid real defects:
+two contrast failures, invalid ARIA, and an eval probe blocked by our CSP. The gate now seeds the app's
+own theme setting for dark runs, `test:ui` runs axe (WCAG AA) inside the views in both themes, and it
+asks Chromium for its CSP issues. Still not checked: a physical retina display, and Safari on macOS (WebKit
+under Playwright stands in for it).
