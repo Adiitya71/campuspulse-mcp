@@ -133,7 +133,6 @@ function menuItems(): Command[] {
 }
 function closeMenu(): void {
   menu.hidden = true;
-  input.setAttribute('aria-expanded', 'false');
   input.removeAttribute('aria-activedescendant');
 }
 function renderMenu(): void {
@@ -159,7 +158,6 @@ function renderMenu(): void {
     menu.append(li);
   });
   menu.hidden = false;
-  input.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-activedescendant', `slash-${items[menuIndex]!.name}`);
 }
 function pick(c: Command): void {

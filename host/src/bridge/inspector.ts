@@ -27,6 +27,7 @@ const tabOf = (e: LogEntry): Tab =>
 
 function row(e: LogEntry): HTMLLIElement {
   const li = el('li', `entry k-${e.kind}`);
+  li.setAttribute('role', 'article'); // parent is a tabpanel, not a list: a bare li would be invalid
   li.dataset.transport = e.transport;
   li.dataset.kind = e.kind;
   const det = el('details');

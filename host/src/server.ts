@@ -9,11 +9,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { Server } from 'node:http';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
 import helmet from 'helmet';
 import * as z from 'zod/v4';
 import { runTurn, type Session } from './agent.js';
+import { acceptsGzip, gzipStatic } from './compress.js';
 import { hostOrigins, loadHostConfig, type HostConfig } from './config.js';
 import { inspector } from './inspector.js';
 import { createProvider } from './llm/index.js';
@@ -110,12 +112,27 @@ export async function startHost(
     res.set('Cache-Control', 'no-store');
     next();
   });
+  let indexGz: Buffer | undefined;
   // The page is never cached; versioned assets can be.
   app.get(['/', '/index.html'], (_req, res) => {
-    res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.send(index.html);
+    res.set({
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      Vary: 'Accept-Encoding',
+    });
+    if (acceptsGzip(_req)) res.set('Content-Encoding', 'gzip').end((indexGz ??= gzipSync(index.html)));
+    else res.send(index.html);
   });
-  app.use(express.static(PUBLIC, { index: false, maxAge: 0 }));
+  app.use(gzipStatic(PUBLIC));
+  app.use(
+    express.static(PUBLIC, {
+      index: false,
+      maxAge: 0,
+      setHeaders: (res, file) => {
+        if (file.endsWith('.woff2')) res.set('Cache-Control', 'public, max-age=604800');
+      },
+    }),
+  );
 
   const session = (req: Request, res: Response): HostSession | undefined => {
     const id = String((req.body as { sessionId?: unknown })?.sessionId ?? '');

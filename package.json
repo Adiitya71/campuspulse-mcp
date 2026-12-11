@@ -24,7 +24,8 @@
     "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/e2e-browser.ts",
     "test:ui": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/e2e-ui.ts",
     "diagnose": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/diagnose-host.ts",
-    "test:report": "tsx scripts/test-report.ts"
+    "test:report": "tsx scripts/test-report.ts",
+    "test:lighthouse": "tsx scripts/lighthouse.ts"
   },
   "author": "",
   "license": "MIT",
@@ -58,6 +59,7 @@
     "@types/supertest": "7.2.1",
     "eslint": "10.16.0",
     "jsdom": "31.2.0",
+    "lighthouse": "13.8.0",
     "lucide": "1.90.0",
     "prettier": "3.10.2",
     "supertest": "7.3.2",

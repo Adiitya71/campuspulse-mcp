@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 
 /** Bundles the host's browser code (host/src/bridge/web.ts) to host/public/app.js, and its CSS
  * (design tokens + fonts + app styles) to host/public/styles.css with the fonts in host/public/assets/. */
-/** Self-hosted variable fonts (Latin subset). Library mode would inline them as base64, so emit them as files. */
+/** Self-hosted variable fonts (Latin subset). Emitted as plain files from node_modules and referenced by absolute URL from fonts.css. */
 const FONTS = [
   '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
   '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2',
@@ -33,16 +33,16 @@ export default defineConfig({
     sourcemap: true,
     reportCompressedSize: false,
     cssCodeSplit: false,
+    modulePreload: false,
+    // An ordinary JS entry rather than library mode: library mode leaves ES output unminified.
     rollupOptions: {
+      input: path.resolve(import.meta.dirname, 'src/bridge/web.ts'),
       output: {
+        format: 'es',
+        entryFileNames: 'app.js',
         // styles.css keeps its name: index.html links it and the server stamps ?v=build.
         assetFileNames: (a) => (a.names?.[0]?.endsWith('.css') ? 'styles.css' : 'assets/[name][extname]'),
       },
-    },
-    lib: {
-      entry: path.resolve(import.meta.dirname, 'src/bridge/web.ts'),
-      formats: ['es'],
-      fileName: () => 'app.js',
     },
   },
 });
