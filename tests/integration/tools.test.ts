@@ -22,11 +22,12 @@ describe('protocol surface', () => {
     const organizer = await open(env, 'organizer');
     const s = (await student.listTools()).tools.map((t) => t.name);
     const o = (await organizer.listTools()).tools.map((t) => t.name);
-    expect(s).toEqual(['search_events', 'get_event_details', 'register_for_event']);
+    expect(s).toEqual(['search_events', 'get_event_details', 'register_for_event', 'cancel_registration']);
     expect(o).toEqual([
       'search_events',
       'get_event_details',
       'register_for_event',
+      'cancel_registration',
       'create_event',
       'suggest_best_slot',
       'event_analytics',
@@ -308,6 +309,83 @@ describe('register_for_event', () => {
   });
 });
 
+describe('cancel_registration', () => {
+  it('cancels, frees the seat and is idempotent', async () => {
+    const env = makeEnv();
+    const student = env.principal('student');
+    const c = await open(env, 'student');
+    const ev = findEvent(
+      env,
+      (e) => e.registered < e.capacity && !env.deps.repos.isRegistered(e.id, student.userId),
+    );
+    await c.callTool({ name: 'register_for_event', arguments: { event_id: ev.id } });
+    const r1 = structured<{ status: string; seats_left: number }>(
+      await c.callTool({ name: 'cancel_registration', arguments: { event_id: ev.id } }),
+    );
+    expect(r1).toMatchObject({ status: 'cancelled', seats_left: ev.capacity - ev.registered });
+    expect(env.deps.repos.isRegistered(ev.id, student.userId)).toBe(false);
+    const r2 = await c.callTool({ name: 'cancel_registration', arguments: { event_id: ev.id } });
+    expect(structured<{ status: string }>(r2).status).toBe('not_registered');
+    expect(env.deps.repos.countRegistrations(ev.id)).toBe(ev.registered);
+  });
+
+  it('students cannot cancel for someone else; admins can', async () => {
+    const env = makeEnv();
+    const ev = findEvent(
+      env,
+      (e) => env.deps.repos.isRegistered(e.id, 23) && e.starts_at > NOW.toISOString(),
+    );
+    const s = await open(env, 'student');
+    const denied = await s.callTool({
+      name: 'cancel_registration',
+      arguments: { event_id: ev.id, user_id: 23 },
+    });
+    expect(denied.isError).toBe(true);
+    expect(text(denied)).toMatch(/FORBIDDEN/);
+    const a = await open(env, 'admin');
+    const ok = await a.callTool({ name: 'cancel_registration', arguments: { event_id: ev.id, user_id: 23 } });
+    expect(structured<{ status: string; user_id: number }>(ok)).toMatchObject({
+      status: 'cancelled',
+      user_id: 23,
+    });
+  });
+
+  it('is closed once the event has started, and errors for unknown events', async () => {
+    const env = makeEnv();
+    const past = env.deps.repos.searchEvents({ to: NOW.toISOString(), limit: 1, offset: 0 }).rows[0]!;
+    const userId = 20;
+    if (!env.deps.repos.isRegistered(past.id, userId))
+      env.deps.repos.insertRegistration(past.id, userId, NOW.toISOString());
+    const c = await open(env, userId);
+    expect(text(await c.callTool({ name: 'cancel_registration', arguments: { event_id: past.id } }))).toMatch(
+      /VALIDATION: .*closed/,
+    );
+    expect(text(await c.callTool({ name: 'cancel_registration', arguments: { event_id: 424242 } }))).toMatch(
+      /NOT_FOUND/,
+    );
+  });
+});
+
+describe('get_event_details attendees (privacy)', () => {
+  it('only admins and the event\u2019s own organizer see who registered', async () => {
+    const env = makeEnv();
+    const ev = findEvent(env, (e) => e.registered > 0);
+    const owner = await open(env, ev.organizer_id);
+    const other = env.deps.repos.listUsers().find((u) => u.role === 'organizer' && u.id !== ev.organizer_id)!;
+    const otherOrganizer = await open(env, other.id);
+    const admin = await open(env, 'admin');
+    const student = await open(env, 'student');
+    type D = { attendees?: Array<{ id: number; name: string }> };
+    const get = async (c: Client) =>
+      structured<D>(await c.callTool({ name: 'get_event_details', arguments: { event_id: ev.id } }));
+    expect((await get(owner)).attendees).toHaveLength(ev.registered);
+    expect((await get(admin)).attendees).toHaveLength(ev.registered);
+    expect((await get(admin)).attendees![0]).toEqual({ id: expect.any(Number), name: expect.any(String) });
+    expect((await get(otherOrganizer)).attendees).toBeUndefined();
+    expect((await get(student)).attendees).toBeUndefined();
+  });
+});
+
 describe('suggest_best_slot', () => {
   it('ranks outdoor slots away from rainy days', async () => {
     const env = makeEnv();
@@ -475,6 +553,22 @@ describe('create_event', () => {
 });
 
 describe('event_analytics', () => {
+  it('includes a zero-filled 28-day registrations timeline in the campus time zone', async () => {
+    const env = makeEnv();
+    const c = await open(env, 'admin');
+    const a = structured<{
+      totals: { registrations: number };
+      timeline: Array<{ date: string; registrations: number }>;
+    }>(await c.callTool({ name: 'event_analytics', arguments: {} }));
+    expect(a.timeline).toHaveLength(28);
+    expect(a.timeline.at(-1)!.date).toBe(today);
+    expect(a.timeline[0]!.date).toBe(addDays(today, -27));
+    const inWindow = a.timeline.reduce((n, d) => n + d.registrations, 0);
+    expect(inWindow).toBeGreaterThan(0);
+    expect(inWindow).toBeLessThanOrEqual(a.totals.registrations);
+    expect(new Set(a.timeline.map((d) => d.registrations)).size).toBeGreaterThan(3); // spread, not one spike
+  });
+
   it('organizers see only their own events; admins see all', async () => {
     const env = makeEnv();
     const org = env.principal('organizer');

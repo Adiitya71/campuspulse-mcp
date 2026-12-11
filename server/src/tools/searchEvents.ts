@@ -24,11 +24,14 @@ const Input = z
   .strict();
 
 const Output = z.object({
-  events: z.array(EventOut),
+  /** Each event also says whether the caller is registered (drives the board's Register/Cancel state). */
+  events: z.array(EventOut.extend({ registered_by_me: z.boolean() })),
   page: z.number(),
   page_size: z.number(),
   total: z.number(),
   total_pages: z.number(),
+  /** Campus time zone (IANA), so views show dates as the campus sees them. */
+  timezone: z.string(),
 });
 
 /** Converts a date ("2026-12-20") to the start or end of that UTC day; passes date-times through. */
@@ -55,7 +58,7 @@ export function registerSearchEvents(server: McpServer, deps: AppDeps, principal
     output: Output,
     annotations: { readOnlyHint: true, openWorldHint: true },
     uiResourceUri: UI_URIS.events,
-    async run(args, { deps }) {
+    async run(args, { deps, principal }) {
       let from = boundary(args.from, false);
       const to = boundary(args.to, true);
       if (from && to && from > to) throw new ValidationError('"from" must be before "to".');
@@ -72,7 +75,10 @@ export function registerSearchEvents(server: McpServer, deps: AppDeps, principal
         offset: (args.page - 1) * args.page_size,
       });
       const events = await Promise.all(
-        rows.map(async (r) => presentEvent(r, deps, await weatherFor(r, deps))),
+        rows.map(async (r) => ({
+          ...presentEvent(r, deps, await weatherFor(r, deps)),
+          registered_by_me: deps.repos.isRegistered(r.id, principal.userId),
+        })),
       );
       const total_pages = Math.max(1, Math.ceil(total / args.page_size));
       const header = total
@@ -80,7 +86,14 @@ export function registerSearchEvents(server: McpServer, deps: AppDeps, principal
         : 'No events match those filters.';
       return {
         text: [header, ...events.map(eventLine)].join('\n'),
-        structured: { events, page: args.page, page_size: args.page_size, total, total_pages },
+        structured: {
+          events,
+          page: args.page,
+          page_size: args.page_size,
+          total,
+          total_pages,
+          timezone: deps.config.campus.timezone,
+        },
       };
     },
   });

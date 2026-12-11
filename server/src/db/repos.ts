@@ -133,6 +133,27 @@ export class Repos {
       .prepare('SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?')
       .get(eventId, userId);
   }
+  deleteRegistration(eventId: number, userId: number): void {
+    this.db.prepare('DELETE FROM registrations WHERE event_id = ? AND user_id = ?').run(eventId, userId);
+  }
+  /** Registered users of one event (id + name only), in registration order. */
+  attendees(eventId: number): Array<{ id: number; name: string }> {
+    return this.db
+      .prepare(
+        'SELECT u.id, u.name FROM registrations r JOIN users u ON u.id = r.user_id WHERE r.event_id = ? ORDER BY r.created_at, r.id',
+      )
+      .all(eventId) as Array<{ id: number; name: string }>;
+  }
+  /** Registration timestamps for a set of events (analytics timeline). */
+  registrationTimes(eventIds: number[]): string[] {
+    if (!eventIds.length) return [];
+    const rows = this.db
+      .prepare(
+        `SELECT created_at FROM registrations WHERE event_id IN (${eventIds.map(() => '?').join(',')}) ORDER BY created_at`,
+      )
+      .all(...eventIds) as Array<{ created_at: string }>;
+    return rows.map((r) => r.created_at);
+  }
   insertRegistration(eventId: number, userId: number, createdAt: string): void {
     this.db
       .prepare('INSERT INTO registrations (event_id, user_id, created_at) VALUES (?, ?, ?)')

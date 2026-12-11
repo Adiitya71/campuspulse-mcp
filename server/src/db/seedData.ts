@@ -326,15 +326,23 @@ export function seedDatabase(
       organizer_id: organizers[1]!,
       outdoor: 0,
     });
-    const createdAt = opts.now.toISOString();
-    students.slice(0, 12).forEach((s) => repos.insertRegistration(fullId, s, createdAt));
+    // Registration dates spread over the past 3 weeks, derived from the ids (no rand() calls, so the
+    // random registration pattern below is unchanged); used by the analytics timeline.
+    const DAY = 86_400_000;
+    const createdAt = (eventId: number, userId: number) =>
+      new Date(
+        opts.now.getTime() -
+          ((eventId * 31 + userId * 17) % 21) * DAY -
+          ((eventId + userId) % 12) * 3_600_000,
+      ).toISOString();
+    students.slice(0, 12).forEach((s) => repos.insertRegistration(fullId, s, createdAt(fullId, s)));
 
     // Random registrations with varied fill rates (students 13-20 keep free slots for demos).
     for (const ev of eventIds) {
       const share = rand() * 0.9;
       for (const s of students) {
         if (rand() < share && repos.countRegistrations(ev.id) < ev.capacity) {
-          repos.insertRegistration(ev.id, s, createdAt);
+          repos.insertRegistration(ev.id, s, createdAt(ev.id, s));
         }
       }
     }

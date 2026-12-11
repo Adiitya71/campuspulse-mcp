@@ -548,7 +548,9 @@ body[data-role='admin'] .staff-only {
 .welcome,
 .view-card,
 .step {
-  animation: rise var(--dur-ui) var(--ease) both;
+  /* backwards, not both: a finished animation must leave no transform behind, or the element would
+     become the containing block of the fixed full-screen view card. */
+  animation: rise var(--dur-ui) var(--ease) backwards;
 }
 
 .welcome {

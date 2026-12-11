@@ -23,8 +23,13 @@ import { registerUserForEvent } from '../../server/src/tools/registerForEvent.js
 import { findEvent, makeEnv } from '../helpers.js';
 
 describe('policy table', () => {
-  it('students get only the three discovery/registration tools', () => {
-    expect(toolsForRole('student')).toEqual(['search_events', 'get_event_details', 'register_for_event']);
+  it('students get only the discovery/registration tools', () => {
+    expect(toolsForRole('student')).toEqual([
+      'search_events',
+      'get_event_details',
+      'register_for_event',
+      'cancel_registration',
+    ]);
     expect(canUseTool('student', 'create_event')).toBe(false);
     expect(canUseTool('organizer', 'create_event')).toBe(true);
     expect(toolsForRole('admin')).toEqual(Object.keys(POLICY.tools));

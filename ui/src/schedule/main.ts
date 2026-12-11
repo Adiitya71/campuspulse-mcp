@@ -1,4 +1,4 @@
-import '../shared/base.css';
+import '../shared/kit.css';
 import './styles.css';
 import { startView, toolError, type CallToolResult } from '../shared/app.js';
 import { clear, fmtTime, h, localParts, statusBox } from '../shared/dom.js';
@@ -187,8 +187,8 @@ function renderCalendar(m: Model): void {
   page = Math.min(page, pages - 1);
   const days = m.days.slice(page * DAYS_PER_PAGE, (page + 1) * DAYS_PER_PAGE);
   if (pages > 1) {
-    const prev = h('button', { text: '← Earlier', disabled: page === 0 });
-    const next = h('button', { text: 'Later →', disabled: page >= pages - 1 });
+    const prev = h('button', { class: 'btn', text: '← Earlier', disabled: page === 0 });
+    const next = h('button', { class: 'btn', text: 'Later →', disabled: page >= pages - 1 });
     prev.addEventListener('click', () => {
       page--;
       renderCalendar(m);

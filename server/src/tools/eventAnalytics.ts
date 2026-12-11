@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type { Principal } from '../auth/principal.js';
 import type { AppDeps } from '../context.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../lib/errors.js';
-import { toIso } from '../lib/time.js';
+import { addDays, localDate, toIso } from '../lib/time.js';
 import { UI_URIS } from '../resources/uiUris.js';
 import { registerTool } from './defineTool.js';
 import { Category, Id, IsoDateOrDateTime } from './schemas.js';
@@ -37,7 +37,11 @@ const Output = z.object({
   }),
   events: z.array(Row),
   top_categories: z.array(z.object({ category: Category, events: z.number(), registrations: z.number() })),
+  /** Registrations per day (campus time zone) over the last TIMELINE_DAYS days, zero-filled. */
+  timeline: z.array(z.object({ date: z.string(), registrations: z.number() })),
 });
+
+const TIMELINE_DAYS = 28;
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
 const dateBoundary = (s: string | undefined, end: boolean) =>
@@ -121,7 +125,18 @@ export function registerEventAnalytics(server: McpServer, deps: AppDeps, princip
             `- #${e.id} ${JSON.stringify(e.title)}: ${e.registered}/${e.capacity} (${(e.fill_rate * 100).toFixed(0)}%)`,
         ),
       ].join('\n');
-      return { text, structured: { scope, totals, events, top_categories } };
+      const tz = deps.config.campus.timezone;
+      const today = localDate(deps.now(), tz);
+      const perDay = new Map<string, number>();
+      for (const t of deps.repos.registrationTimes(events.map((e) => e.id))) {
+        const d = localDate(t, tz);
+        perDay.set(d, (perDay.get(d) ?? 0) + 1);
+      }
+      const timeline = Array.from({ length: TIMELINE_DAYS }, (_, i) => {
+        const date = addDays(today, i - TIMELINE_DAYS + 1);
+        return { date, registrations: perDay.get(date) ?? 0 };
+      });
+      return { text, structured: { scope, totals, events, top_categories, timeline } };
     },
   });
 }

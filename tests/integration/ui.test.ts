@@ -29,6 +29,7 @@ describe('tool <-> UI linking over MCP', () => {
     const tools = Object.fromEntries((await c.listTools()).tools.map((t) => [t.name, t]));
     const expected: Record<string, string> = {
       search_events: 'ui://campuspulse/events.html',
+      get_event_details: 'ui://campuspulse/events.html',
       suggest_best_slot: 'ui://campuspulse/schedule.html',
       create_event: 'ui://campuspulse/schedule.html',
       event_analytics: 'ui://campuspulse/dashboard.html',
@@ -38,7 +39,7 @@ describe('tool <-> UI linking over MCP', () => {
       expect(meta.ui?.resourceUri, name).toBe(uri);
       expect(meta['ui/resourceUri'], name).toBe(uri);
     }
-    expect(tools.get_event_details!._meta?.ui).toBeUndefined();
+    expect(tools.register_for_event!._meta?.ui).toBeUndefined();
   });
 
   it('resources/read returns each view as text/html;profile=mcp-app with a strict CSP', async () => {
@@ -129,25 +130,32 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     expect(scripts[0]!.textContent).not.toContain('__pwned=2');
     expect((view.dom.window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
 
-    // Full event: button disabled with the "Event full" state.
+    // Full event: the action button is disabled and says "Full".
     const full = findEvent(env, (e) => e.registered >= e.capacity);
-    const fullCard = view.doc.querySelector(`article[data-event-id="${full.id}"]`)!;
-    const fullBtn = fullCard.querySelector('button')!;
+    const fullBtn = view.doc.querySelector(
+      `article[data-event-id="${full.id}"] .actions button:last-child`,
+    ) as HTMLButtonElement;
     expect(fullBtn.disabled).toBe(true);
-    expect(fullBtn.textContent).toBe('Event full');
+    expect(fullBtn.textContent).toBe('Full');
 
-    // Register from inside the view: App.callServerTool -> AppBridge -> MCP client -> server.
+    // Register from inside the view (optimistic): App.callServerTool -> AppBridge -> MCP client -> server.
     const open_ = findEvent(
       env,
       (e) => e.registered < e.capacity && !env.deps.repos.isRegistered(e.id, student.userId),
     );
-    const btn = view.doc.querySelector(`article[data-event-id="${open_.id}"] button`) as HTMLButtonElement;
-    btn.click();
-    await view.waitFor(() => btn.textContent === 'Registered ✓');
+    const card = () => view.doc.querySelector(`article[data-event-id="${open_.id}"]`)!;
+    (card().querySelector('button[aria-label^="Register for"]') as HTMLButtonElement).click();
+    await view.waitFor(() => card().querySelector('.btn.done')?.textContent === 'Registered ✓');
+    await view.waitFor(() => /Registered for/.test(view.doc.querySelector('.toast')?.textContent ?? ''));
     expect(env.deps.repos.isRegistered(open_.id, student.userId)).toBe(true);
-    expect(view.doc.querySelector(`article[data-event-id="${open_.id}"] .card-msg`)!.textContent).toMatch(
-      /registered/i,
+    expect(card().textContent).toContain(
+      `${open_.capacity - open_.registered - 1} of ${open_.capacity} seats left`,
     );
+
+    // Cancel from the card frees the seat again.
+    (card().querySelector('button[aria-label^="Cancel registration"]') as HTMLButtonElement).click();
+    await view.waitFor(() => card().querySelector('button[aria-label^="Register for"]'));
+    await view.waitFor(() => !env.deps.repos.isRegistered(open_.id, student.userId));
 
     // Search from the view re-queries the server.
     const search = view.doc.querySelector('input[type=search]') as HTMLInputElement;
@@ -170,7 +178,45 @@ describe('views rendered in jsdom through a real AppBridge', () => {
       content: [{ type: 'text', text: 'VALIDATION: bad' }],
       structuredContent: { error: { code: 'VALIDATION', message: 'bad input' } },
     });
-    await view.waitFor(() => view.doc.querySelector('.status-error')?.textContent === 'bad input');
+    await view.waitFor(() => view.doc.querySelector('.state.err span')?.textContent === 'bad input');
+    expect(view.doc.querySelector('.state.err')!.getAttribute('role')).toBe('alert');
+  });
+
+  it('event detail: hero, timeline, forecast, seats; attendees only for admins; cancel from the view', async () => {
+    const env = makeEnv();
+    const ev = findEvent(env, (e) => e.registered > 0 && e.registered < e.capacity);
+    // Admin: sees the attendee avatars.
+    const admin = await open(env, 'admin');
+    const av = await mountView('events', admin);
+    mounted.push(av);
+    await av.sendToolResult(
+      (await admin.callTool({ name: 'get_event_details', arguments: { event_id: ev.id } })) as CallToolResult,
+    );
+    await av.waitFor(() => av.doc.querySelector('.hero h1')?.textContent === ev.title);
+    expect(av.doc.querySelectorAll('.timeline li').length).toBe(3);
+    expect(av.doc.querySelectorAll('.av').length).toBe(Math.min(15, ev.registered));
+    expect(av.doc.querySelector('svg[role=img]')!.getAttribute('aria-label')).toMatch(/% of seats taken/);
+
+    // Student: no attendees; registers then cancels from the detail view.
+    const student = env.principal(20);
+    const s = await open(env, 20);
+    const sv = await mountView('events', s);
+    mounted.push(sv);
+    await sv.sendToolResult(
+      (await s.callTool({ name: 'get_event_details', arguments: { event_id: ev.id } })) as CallToolResult,
+    );
+    await sv.waitFor(() => sv.doc.querySelector('.hero'));
+    expect(sv.doc.querySelectorAll('.av').length).toBe(0);
+    const reg = sv.doc.querySelector('button[aria-label^="Register for"]') as HTMLButtonElement | null;
+    if (reg) {
+      reg.click();
+      await sv.waitFor(() => env.deps.repos.isRegistered(ev.id, student.userId));
+    }
+    await sv.waitFor(() => sv.doc.querySelector('button[aria-label^="Cancel registration"]'));
+    (sv.doc.querySelector('button[aria-label^="Cancel registration"]') as HTMLButtonElement).click();
+    await sv.waitFor(() => !env.deps.repos.isRegistered(ev.id, student.userId));
+    await sv.waitFor(() => /Cancelled/.test(sv.doc.querySelector('.toast')?.textContent ?? ''));
+    expect(sv.errors).toEqual([]);
   });
 
   it('schedule view draws busy blocks and ranked suggested slots', async () => {
@@ -224,23 +270,29 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     expect(view.doc.querySelector('.status-error')?.textContent).toMatch(/already booked/);
   });
 
-  it('dashboard draws one bar per event with labelled fill-rate status and a table toggle', async () => {
+  it('dashboard: KPI tiles, accessible area chart with a data table, category bars, top events', async () => {
     const env = makeEnv();
     const c = await open(env, 'organizer');
     const view = await mountView('dashboard', c);
     mounted.push(view);
     const r = (await c.callTool({ name: 'event_analytics', arguments: {} })) as CallToolResult;
+    const a = r.structuredContent as {
+      events: unknown[];
+      top_categories: unknown[];
+      timeline: unknown[];
+      totals: { registrations: number };
+    };
     await view.sendToolResult(r);
-    const rows = await view.waitFor(() => {
-      const g = view.doc.querySelectorAll('svg g.row');
-      return g.length ? g : null;
-    });
-    const n = (r.structuredContent as { events: unknown[] }).events.length;
-    expect(rows.length).toBe(Math.min(15, n));
-    expect(rows[0]!.getAttribute('aria-label')).toMatch(/registered/);
-    expect(view.doc.querySelectorAll('.kpi').length).toBe(4);
-    const toggle = [...view.doc.querySelectorAll('button')].find((b) => b.textContent === 'Show table')!;
-    toggle.click();
-    expect(view.doc.querySelectorAll('tbody tr').length).toBe(n);
+    await view.waitFor(() => view.doc.querySelectorAll('.kpi').length === 4);
+    const chart = await view.waitFor(() => view.doc.querySelector('.chart svg[role=img]'));
+    expect(chart.getAttribute('aria-label')).toMatch(/Registrations per day over the last 28 days/);
+    expect(view.doc.querySelectorAll('details.data tbody tr').length).toBe(a.timeline.length);
+    expect(view.doc.querySelectorAll('.bar').length).toBe(a.top_categories.length);
+    expect(view.doc.querySelector('.bars')!.getAttribute('role')).toBe('img');
+    expect(view.doc.querySelectorAll('.two tbody tr').length).toBe(Math.min(8, a.events.length));
+    await view.waitFor(
+      () => view.doc.querySelector('.kpi .kpi-v')?.textContent === a.totals.registrations.toLocaleString(),
+    );
+    expect(view.errors).toEqual([]);
   });
 });

@@ -37,6 +37,12 @@ export class MockProvider implements LlmProvider {
     const idMatch = /#\s?(\d+)|event (\d+)/.exec(msg);
     const eventId = idMatch ? Number(idMatch[1] ?? idMatch[2]) : undefined;
 
+    // ---- intent: cancel a registration ----
+    if (/\b(cancel|unregister|withdraw)\b/.test(msg) && eventId) {
+      if (!results.length) return call('cancel_registration', { event_id: eventId });
+      return { text: summarize(last!.name, sc, failed, last!.response) };
+    }
+
     // ---- intent: register ----
     if (/\b(register|sign me up|book me|enrol|enroll)\b/.test(msg)) {
       if (!results.length)
@@ -211,6 +217,10 @@ function summarize(
         : '';
       return `#${e.id} ${e.title} is on ${e.local_time} at ${e.venue.name}, ${e.seats_left} seats left.${w}`;
     }
+    case 'cancel_registration':
+      return sc.status === 'cancelled'
+        ? `Cancelled. You're no longer registered for "${sc.event_title}" (${sc.seats_left} seats left).`
+        : `You weren't registered for "${sc.event_title}", so nothing changed.`;
     case 'register_for_event':
       return sc.status === 'registered'
         ? `Done! You're registered for "${sc.event_title}" (${sc.seats_left} seats left).`
