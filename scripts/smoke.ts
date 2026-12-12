@@ -193,11 +193,11 @@ async function scenario(label: string, transport: 'stdio' | 'http', mcpUrl?: str
   }
 }
 
-reseed();
+await reseed();
 await scenario('stdio transport (host spawns the server per role)', 'stdio');
 
 // ---- Streamable HTTP: real HTTP server with API-key auth ----
-reseed();
+await reseed();
 const deps = bootstrap(loadConfig());
 const httpServer = createHttpApp(deps).listen(0, '127.0.0.1');
 await new Promise((r) => httpServer.once('listening', r));

@@ -15,11 +15,12 @@
  *   PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit
  */
 import fs from 'node:fs';
+import { totpAt } from '../server/src/accounts/totp.js';
 import { chromium, webkit, type BrowserType, type Frame, type Page } from '@playwright/test';
 import { startUiStack } from './lib/uiStack.js';
 
 const stack = await startUiStack();
-const { host, brokenHost, users } = stack;
+const { host, brokenHost, users, outbox, db } = stack;
 const byRole = (r: string) => users.find((u) => u.role === r)!;
 
 let failures = 0;
@@ -33,7 +34,7 @@ async function check(name: string, fn: () => Promise<string | void>): Promise<vo
     console.log(`  ✔ ${name}${d ? ` (${d})` : ''}`);
   } catch (e) {
     failures++;
-    console.log(`  ✘ ${name}: ${(e as Error).message.split('\n')[0]}`);
+    console.log(`  ✘ ${name}: ${(e as Error).message.split('\n').slice(0, 4).join(' ').trim()}`);
   }
 }
 
@@ -579,6 +580,132 @@ async function run(type: BrowserType): Promise<void> {
       if (problems.length) throw new Error(problems.slice(0, 3).join(' | '));
     });
     await ctx.close();
+
+    // ---- real accounts (no demo mode): sign up, verify, log in, 2FA for admins ----
+    const realLogin = async () => {
+      const c = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await c.addInitScript(() => {
+        try {
+          localStorage.setItem('cp-demo', '0'); // force the real login (views in sandboxed frames have no storage)
+        } catch {
+          /* sandboxed frame */
+        }
+      });
+      const p = await c.newPage();
+      const errors: string[] = [];
+      // a fetch cut off by our own redirect (logout, login) is not a bug
+      p.on('pageerror', (e) => /Load failed|Failed to fetch/.test(e.message) || errors.push(e.message));
+      return { c, p, errors };
+    };
+    await check(
+      'accounts: sign up (weak password refused, strength meter), verify email with the OTP, log in, chat as the new user, reload keeps the session, log out',
+      async () => {
+        const { c, p, errors } = await realLogin();
+        const email = `e2e.${engine}@campus.example.edu`;
+        await p.goto(host.hostUrl);
+        await p.waitForURL('**/login');
+        await p.click('text=Create an account');
+        await p.waitForSelector('#name');
+        await p.fill('#name', 'E2E Student');
+        await p.fill('#email', email);
+        await p.fill('#phone', '98765 43210');
+        await p.fill('#password', 'password123');
+        await p.click('button[type=submit]');
+        await p.waitForFunction(() =>
+          /too easy/i.test(document.querySelector('.auth-msg')?.textContent ?? ''),
+        );
+        await p.fill('#password', 'Blue-Mango-Train-42');
+        const meter = await p.getAttribute('.meter', 'aria-label');
+        if (!/Strong/.test(meter ?? '')) throw new Error(`meter says "${meter}"`);
+        await p.click('button[type=submit]');
+        await p.waitForURL('**/verify-email**');
+        await p.fill('#code', '000000');
+        await p.click('button[type=submit]');
+        await p.waitForFunction(() =>
+          /wrong|expired/i.test(document.querySelector('.auth-msg')?.textContent ?? ''),
+        );
+        await p.fill('#code', outbox.codeFor(email));
+        await p.click('button[type=submit]');
+        await p.waitForURL('**/login**');
+        await p.fill('#password', 'Blue-Mango-Train-42');
+        await p.click('button[type=submit]');
+        await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
+        const info = await p.evaluate(() => ({
+          mode: document.body.dataset.auth,
+          name: document.getElementById('account-name')?.textContent,
+          picker: !document.getElementById('role')!.hidden,
+          storage: JSON.stringify({ ...localStorage }),
+          cookie: document.cookie,
+        }));
+        if (info.mode !== 'account' || info.name !== 'E2E Student' || info.picker)
+          throw new Error(`not in account mode: ${JSON.stringify(info)}`);
+        if (/eyJ|cpr_/.test(info.storage + info.cookie)) throw new Error('a token is readable by scripts');
+        if ((await toolCount(p)) !== 5) throw new Error('a new student should have 5 tools');
+        await ask(p, 'show my registered events');
+        const f = await anyViewFrame(p, '.state');
+        if (!/no registrations yet/i.test((await f.textContent('.state')) ?? ''))
+          throw new Error('no empty state');
+        await p.reload();
+        await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
+        await p.click('#logout');
+        await p.waitForURL('**/login');
+        await p.goto(host.hostUrl);
+        await p.waitForURL('**/login'); // the session is really gone
+        if (errors.length) throw new Error(errors.join('; '));
+        await c.close();
+        return 'ok';
+      },
+    );
+    await check(
+      'accounts: an administrator must set up two-factor, then needs a code at every login',
+      async () => {
+        const { c, p, errors } = await realLogin();
+        const admin = byRole('admin') as unknown as { id: number; email: string; password: string };
+        // the other browser engine may already have enrolled this admin: start from "not enrolled"
+        db.prepare('UPDATE accounts SET totp_enabled = 0, totp_secret_enc = NULL WHERE user_id = ?').run(
+          admin.id,
+        );
+        await p.goto(host.hostUrl);
+        await p.waitForURL('**/login');
+        await p.fill('#email', admin.email);
+        await p.fill('#password', admin.password);
+        await p.click('button[type=submit]');
+        await p.waitForSelector('.qr');
+        const secret = (await p.textContent('.auth-card code'))!.trim();
+        await p.fill('#code', totpAt(secret, Math.floor(Date.now() / 1000)));
+        await p.click('button[type=submit]');
+        await p.waitForSelector('.backup-codes li');
+        if ((await p.$$('.backup-codes li')).length !== 8) throw new Error('expected 8 backup codes');
+        await p.click('text=I saved them');
+        await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
+        if ((await toolCount(p)) !== 8) throw new Error('admin should have 8 tools');
+        await p.click('#logout');
+        await p.waitForURL('**/login');
+        await p.fill('#email', admin.email);
+        await p.fill('#password', admin.password);
+        await p.click('button[type=submit]');
+        await p.waitForSelector('#code'); // second step
+        await p.fill('#code', '000000');
+        await p.click('button[type=submit]');
+        await p.waitForFunction(() => /wrong/i.test(document.querySelector('.auth-msg')?.textContent ?? ''));
+        await p.fill('#code', totpAt(secret, Math.floor(Date.now() / 1000)));
+        await p.click('button[type=submit]');
+        await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
+        if (errors.length) throw new Error(errors.join('; '));
+        await c.close();
+        return 'ok';
+      },
+    );
+    await check('accounts: demo mode is clearly marked and still switches roles', async () => {
+      const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      await p.goto(host.hostUrl); // test hosts open in demo mode (DEMO_DEFAULT=1)
+      await connected(p);
+      const badge = await p.textContent('#demo-badge');
+      if (!/DEMO MODE/.test(badge ?? '')) throw new Error('no DEMO MODE badge');
+      await switchTo(p, 'organizer');
+      await p.close();
+      return 'badge + switcher';
+    });
 
     // ---- phone layout ----
     await check('phone (390×844): bottom tabs, no horizontal scroll, the dock opens as a sheet', async () => {

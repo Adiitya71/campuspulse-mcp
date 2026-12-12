@@ -206,7 +206,17 @@
             </select>
             <i data-icon="chevron-down" data-size="14"></i>
             <span id="who" class="role-badge" data-role=""></span>
+            <span id="account-name" class="account-name"></span>
           </div>
+          <span
+            id="demo-badge"
+            class="badge badge-demo"
+            title="Quick role switching for the demo. Off in production."
+            >DEMO MODE</span
+          >
+          <a id="exit-demo" class="btn ghost sm demo-only" href="/login">Log in</a>
+          <a id="profile-link" class="btn ghost sm account-only" href="/profile">Profile</a>
+          <button id="logout" type="button" class="btn ghost sm account-only">Log out</button>
           <span class="spacer"></span>
           <span id="meta" class="pill" data-state="connecting" role="status"
             ><span class="dot" aria-hidden="true"></span><span class="status-text">Starting…</span></span

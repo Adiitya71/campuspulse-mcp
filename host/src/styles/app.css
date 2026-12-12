@@ -1931,3 +1931,240 @@ dialog[open] {
     align-items: stretch;
   }
 }
+
+/* ---- accounts: demo badge, account chip, hidden parts per auth mode ---- */
+.badge-demo {
+  background: color-mix(in oklch, var(--warn) 25%, transparent);
+  color: var(--warn-text);
+  border: 1px solid color-mix(in oklch, var(--warn) 55%, transparent);
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+.account-name {
+  font-weight: 600;
+  font-size: 0.875rem;
+  margin-inline: 0.25rem;
+}
+body:not([data-auth='account']) .account-name,
+body:not([data-auth='account']) .account-only,
+body:not([data-auth='demo']) #demo-badge,
+body:not([data-auth='demo']) .demo-only {
+  display: none;
+}
+body[data-auth='account'] .user-switch i,
+body[data-auth='account'] #who {
+  display: none;
+}
+
+/* ---- account pages (auth.html) ---- */
+.auth-body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  place-items: start center;
+  padding: var(--sp-6) var(--sp-4);
+}
+.auth-main {
+  width: min(440px, 100%);
+}
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-16, 16px);
+  padding: var(--sp-6);
+  display: grid;
+  gap: var(--sp-4);
+  box-shadow:
+    0 1px 2px oklch(0.2 0.02 275 / 0.06),
+    0 12px 32px oklch(0.2 0.02 275 / 0.08);
+}
+.auth-card h1 {
+  font-size: 1.5rem;
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.auth-card h2 {
+  font-size: 1rem;
+  margin: var(--sp-3) 0 0;
+}
+.auth-brand {
+  font-weight: 700;
+  color: var(--accent-text);
+  text-decoration: none;
+  letter-spacing: -0.01em;
+}
+.auth-lead {
+  color: var(--text-2);
+  margin: 0;
+}
+.auth-form {
+  display: grid;
+  gap: var(--sp-3);
+}
+.auth-field {
+  display: grid;
+  gap: 4px;
+}
+.auth-field label,
+.auth-roles legend {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.auth-hint {
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}
+.input {
+  height: 40px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-8);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.input:focus-visible,
+.auth-card a:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+.btn.primary {
+  background: var(--accent-solid);
+  color: var(--accent-fg);
+  border-color: transparent;
+}
+.btn.primary:hover {
+  background: var(--accent-hover);
+}
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.auth-submit {
+  height: 40px;
+  justify-content: center;
+  font-size: var(--fs-14, 0.9375rem);
+}
+.auth-msg {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-8);
+  font-size: var(--fs-13);
+}
+.auth-msg[data-kind='error'] {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+.auth-msg[data-kind='ok'] {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+.auth-links {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-13);
+}
+.auth-link,
+.auth-links a {
+  color: var(--accent-text);
+}
+.auth-roles {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.auth-demo {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  border-top: 1px dashed var(--line);
+  padding-top: var(--sp-3);
+}
+.auth-section {
+  display: grid;
+  gap: var(--sp-3);
+  border-top: 1px solid var(--hairline);
+  padding-top: var(--sp-3);
+}
+.auth-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px var(--sp-4);
+  margin: 0;
+}
+.auth-facts dt {
+  color: var(--text-2);
+}
+.auth-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.meter {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.meter span {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--n-6);
+}
+.meter[data-level='1'] span[data-on='true'] {
+  background: var(--danger);
+}
+.meter[data-level='2'] span[data-on='true'] {
+  background: var(--warn);
+}
+.meter[data-level='3'] span[data-on='true'],
+.meter[data-level='4'] span[data-on='true'] {
+  background: var(--success);
+}
+.qr {
+  justify-self: center;
+  border-radius: var(--r-8);
+  background: #fff;
+  padding: 4px;
+}
+.backup-codes {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+}
+.backup-codes code,
+.auth-card code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  background: var(--surface-2);
+  padding: 2px 6px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.devices {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.devices li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  align-items: center;
+  font-size: var(--fs-13);
+}
+
+/* phones: the top bar has no room for the account extras (profile lives in the account page) */
+@media (max-width: 767px) {
+  #exit-demo,
+  #profile-link,
+  #account-name,
+  #demo-badge {
+    display: none !important;
+  }
+}

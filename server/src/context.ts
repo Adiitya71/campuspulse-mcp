@@ -1,4 +1,5 @@
 import type { AppConfig } from './config.js';
+import type { AccountService } from './accounts/service.js';
 import type { Repos } from './db/repos.js';
 import type { WeatherService } from './services/weather.js';
 
@@ -7,6 +8,7 @@ export interface AppDeps {
   config: AppConfig;
   repos: Repos;
   weather: WeatherService;
+  accounts: AccountService;
   /** Injectable clock so tests are deterministic. */
   now: () => Date;
 }

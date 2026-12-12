@@ -2,6 +2,8 @@ node_modules/
 dist/
 ui/dist/
 host/public/app.js
+host/public/auth.js
+host/public/auth.js.map
 host/public/app.js.map
 host/public/styles.css
 host/public/assets/
@@ -17,3 +19,4 @@ data/smoke*
 .DS_Store
 playwright-report/
 :memory:*
+data/.auth-secret

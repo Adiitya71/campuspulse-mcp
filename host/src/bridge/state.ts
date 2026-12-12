@@ -1,6 +1,7 @@
 /** Shared types, page state and the JSON client for the host backend (/api/*). */
 import type { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
 import type { CallToolResult } from '@modelcontextprotocol/client';
+import { authHeader } from './token.js';
 
 export type Role = 'student' | 'organizer' | 'admin';
 export interface User {
@@ -21,6 +22,10 @@ export interface Step {
   ms: number;
 }
 export interface Config {
+  demoMode: boolean;
+  demoDefault: boolean;
+  /** Origin of the account API, or null when the MCP transport is stdio (no accounts). */
+  authUrl: string | null;
   users: User[];
   llm: string;
   transport: string;
@@ -61,9 +66,8 @@ export async function api<T>(path: string, body?: unknown, timeoutMs = 30_000): 
   try {
     res = await fetch(path, {
       signal: ctl.signal,
-      ...(body === undefined
-        ? {}
-        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      headers: { ...authHeader(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
     });
   } catch (err) {
     throw new Error(

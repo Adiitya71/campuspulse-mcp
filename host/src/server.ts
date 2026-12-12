@@ -16,7 +16,7 @@ import helmet from 'helmet';
 import * as z from 'zod/v4';
 import { runTurn, type Session } from './agent.js';
 import { acceptsGzip, gzipStatic } from './compress.js';
-import { hostOrigins, loadHostConfig, type HostConfig } from './config.js';
+import { authOrigin, demoModeOn, hostOrigins, loadHostConfig, type HostConfig } from './config.js';
 import { inspector } from './inspector.js';
 import { createProvider } from './llm/index.js';
 import type { LlmProvider } from './llm/types.js';
@@ -38,19 +38,23 @@ function today(tz: string): string {
 const sha256 = (s: string) => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`;
 
 /**
- * Reads index.html once: stamps asset URLs with a build id (so a cached page can never be paired
+ * Reads an HTML page once: stamps asset URLs with a build id (so a cached page can never be paired
  * with new assets) and hashes the inline boot-check <script>/<style> for the CSP.
  */
-function loadIndex(): { html: string; scriptHashes: string[]; styleHashes: string[]; build: string } {
-  const raw = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
-  const assets = ['styles.css', 'app.js'].map((f) =>
+function loadPage(
+  file: string,
+  assetNames: string[],
+): { html: string; scriptHashes: string[]; styleHashes: string[]; build: string } {
+  const raw = fs.readFileSync(path.join(PUBLIC, file), 'utf8');
+  const stamps = assetNames.map((f) =>
     fs.existsSync(path.join(PUBLIC, f)) ? fs.statSync(path.join(PUBLIC, f)).mtimeMs : 0,
   );
   const build = createHash('sha1')
-    .update(raw + assets.join())
+    .update(raw + stamps.join())
     .digest('hex')
     .slice(0, 10);
-  const html = raw.replace(/(href|src)="\/(styles\.css|app\.js)"/g, `$1="/$2?v=${build}"`);
+  const names = assetNames.map((n) => n.replace('.', '\\.')).join('|');
+  const html = raw.replace(new RegExp(`(href|src)="/(${names})"`, 'g'), `$1="/$2?v=${build}"`);
   const inline = (tag: 'script' | 'style') =>
     [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))].map((m) => sha256(m[1]!));
   return { html, scriptHashes: inline('script'), styleHashes: inline('style'), build };
@@ -67,13 +71,17 @@ export async function startHost(
   cfg: HostConfig = loadHostConfig(),
   opts: { quiet?: boolean } = {},
 ): Promise<HostApp> {
-  const users = loadSeededUsers(path.resolve(cfg.CAMPUSPULSE_KEYS_FILE));
+  const demo = demoModeOn(cfg);
+  const authBase = authOrigin(cfg);
+  // Seeded demo users (and their API keys) are only loaded in demo mode: a production host has none.
+  const users = demo ? loadSeededUsers(path.resolve(cfg.CAMPUSPULSE_KEYS_FILE)) : [];
   const conns = new McpConnections(cfg, users);
   const llm = createProvider(cfg);
-  type HostSession = Session & { userId: number };
+  type HostSession = Session & { userId: number; authed?: { name: string; role: Session['role'] } };
   const sessions = new Map<string, HostSession>();
   const o = hostOrigins(cfg);
-  const index = loadIndex();
+  const index = loadPage('index.html', ['styles.css', 'app.js']);
+  const authPage = loadPage('auth.html', ['styles.css', 'auth.js']);
   const mcpTarget = cfg.MCP_TRANSPORT === 'http' ? cfg.MCP_URL : 'a local stdio server process';
 
   // ---------------- main app ----------------
@@ -85,10 +93,10 @@ export async function startHost(
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", ...index.scriptHashes],
-          styleSrc: ["'self'", ...index.styleHashes],
+          scriptSrc: ["'self'", ...index.scriptHashes, ...authPage.scriptHashes],
+          styleSrc: ["'self'", ...index.styleHashes, ...authPage.styleHashes],
           imgSrc: ["'self'", 'data:'],
-          connectSrc: ["'self'"],
+          connectSrc: ["'self'", ...(authBase ? [authBase] : [])],
           frameSrc: o.sandboxOrigins,
           frameAncestors: ["'none'"],
           formAction: ["'none'"],
@@ -123,6 +131,15 @@ export async function startHost(
     if (acceptsGzip(_req)) res.set('Content-Encoding', 'gzip').end((indexGz ??= gzipSync(index.html)));
     else res.send(index.html);
   });
+  // Account pages: one small page, routed in the browser (sign up, log in, verify, reset, profile).
+  app.get(
+    ['/login', '/signup', '/verify-email', '/verify-phone', '/forgot', '/reset', '/profile'],
+    (_req, res) => {
+      res
+        .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+        .send(authPage.html);
+    },
+  );
   app.use(gzipStatic(PUBLIC));
   app.use(
     express.static(PUBLIC, {
@@ -155,6 +172,9 @@ export async function startHost(
 
   app.get('/api/config', (_req, res) => {
     res.json({
+      demoMode: demo,
+      demoDefault: demo && cfg.DEMO_DEFAULT === '1',
+      authUrl: authBase,
       users: users.map((u) => ({ id: u.id, name: u.name, role: u.role })),
       llm: llm.name,
       transport: cfg.MCP_TRANSPORT,
@@ -164,28 +184,70 @@ export async function startHost(
     });
   });
 
-  // Starts a conversation as one seeded user ({userId}, or {role} = first user of that role) and
-  // connects to the MCP server with THAT user's API key before answering, so connection problems
-  // are reported to the UI instead of leaving it on "Connecting…".
-  app.post('/api/session', async (req, res) => {
-    const body = z
-      .union([z.object({ userId: z.int().positive() }), z.object({ role: z.enum(ROLES) })])
-      .safeParse(req.body);
-    if (!body.success) return void res.status(400).json({ error: 'invalid user or role' });
-    const user =
-      'userId' in body.data
-        ? users.find((u) => u.id === (body.data as { userId: number }).userId)
-        : users.find((u) => u.role === (body.data as { role: string }).role);
-    if (!user) return void res.status(404).json({ error: 'unknown user' });
+  // The MCP connection for a session: a logged-in account uses its current bearer token (sent by the
+  // browser with every call, silently refreshed every ~12 minutes); a demo session uses its seeded API key.
+  const connFor = (s: HostSession, req: Request) => {
+    if (!s.authed) return conns.get(s.userId);
+    const token = /^Bearer ([A-Za-z0-9._-]{20,2048})$/.exec(req.headers.authorization ?? '')?.[1];
+    if (!token) throw new Error('Your login expired. Reload the page.');
+    return conns.getAuthed({ id: s.userId, name: s.authed.name, role: s.authed.role }, token);
+  };
+
+  /** Asks the account API who a bearer token belongs to (the host never verifies tokens itself). */
+  async function whoAmI(
+    token: string,
+  ): Promise<{ id: number; name: string; role: Session['role'] } | undefined> {
+    if (!authBase) return undefined;
     try {
+      const r = await fetch(`${authBase}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!r.ok) return undefined;
+      const { user } = (await r.json()) as { user: { id: number; name: string; role: Session['role'] } };
+      return { id: user.id, name: user.name, role: user.role };
+    } catch {
+      return undefined;
+    }
+  }
+
+  // Starts a conversation. With `Authorization: Bearer <access token>` it is the logged-in account;
+  // otherwise it is a seeded demo user ({userId} or {role}), which only works while demo mode is on.
+  // The MCP connection is made before answering, so problems are reported instead of "Connecting…".
+  app.post('/api/session', async (req, res) => {
+    const bearer = /^Bearer ([A-Za-z0-9._-]{20,2048})$/.exec(req.headers.authorization ?? '')?.[1];
+    let user: { id: number; name: string; role: Session['role'] } | undefined;
+    if (bearer) {
+      user = await whoAmI(bearer);
+      if (!user) return void res.status(401).json({ error: 'Your login expired. Please log in again.' });
+    } else {
+      if (!demo) return void res.status(401).json({ error: 'Please log in.' });
+      const body = z
+        .union([z.object({ userId: z.int().positive() }), z.object({ role: z.enum(ROLES) })])
+        .safeParse(req.body);
+      if (!body.success) return void res.status(400).json({ error: 'invalid user or role' });
+      user =
+        'userId' in body.data
+          ? users.find((u) => u.id === (body.data as { userId: number }).userId)
+          : users.find((u) => u.role === (body.data as { role: string }).role);
+      if (!user) return void res.status(404).json({ error: 'unknown user' });
+    }
+    try {
+      const timeout = cfg.MCP_CONNECT_TIMEOUT_MS;
       const conn = await withTimeout(
-        conns.get(user.id),
-        cfg.MCP_CONNECT_TIMEOUT_MS,
+        bearer ? conns.getAuthed(user, bearer) : conns.get(user.id),
+        timeout,
         'Connecting to the MCP server',
       );
-      const tools = await withTimeout(conn.tools(), cfg.MCP_CONNECT_TIMEOUT_MS, 'Listing tools');
+      const tools = await withTimeout(conn.tools(), timeout, 'Listing tools');
       if (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);
-      const s: HostSession = { id: randomUUID(), role: user.role, userId: user.id, history: [] };
+      const s: HostSession = {
+        id: randomUUID(),
+        role: user.role,
+        userId: user.id,
+        history: [],
+        ...(bearer ? { authed: { name: user.name, role: user.role } } : {}),
+      };
       sessions.set(s.id, s);
       res.json({
         sessionId: s.id,
@@ -214,7 +276,7 @@ export async function startHost(
       .safeParse((req.body as { message?: unknown }).message);
     if (!msg.success) return void res.status(400).json({ error: 'message must be 1-2000 characters' });
     try {
-      const conn = await conns.get(s.userId);
+      const conn = await connFor(s, req);
       const out = await runTurn(s, msg.data, conn, llm, {
         today: today(cfg.CAMPUS_TIMEZONE),
         tz: cfg.CAMPUS_TIMEZONE,
@@ -235,7 +297,7 @@ export async function startHost(
       .safeParse((req.body as { uri?: unknown }).uri);
     if (!uri.success) return void res.status(400).json({ error: 'invalid ui uri' });
     try {
-      res.json(await (await conns.get(s.userId)).readUi(uri.data));
+      res.json(await (await connFor(s, req)).readUi(uri.data));
     } catch (err) {
       fail(res, err);
     }
@@ -255,7 +317,7 @@ export async function startHost(
       .safeParse(req.body);
     if (!body.success) return void res.status(400).json({ error: 'invalid tool call' });
     try {
-      res.json(await (await conns.get(s.userId)).callTool(body.data.name, body.data.arguments));
+      res.json(await (await connFor(s, req)).callTool(body.data.name, body.data.arguments));
     } catch (err) {
       fail(res, err);
     }

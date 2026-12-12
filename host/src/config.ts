@@ -28,12 +28,25 @@ const Env = z.object({
   CAMPUS_TIMEZONE: z.string().default('Asia/Kolkata'),
   /** Seeded demo keys (written by `npm run seed`). */
   CAMPUSPULSE_KEYS_FILE: z.string().default('.keys.local.json'),
+  NODE_ENV: z.string().default('development'),
+  /** 1 = the "Demo mode" role switcher (seeded users, API keys) is available. Default: on outside production. */
+  DEMO_MODE: z.string().optional(),
+  /** 1 = open straight into demo mode until the user logs in (used by the browser test stacks). */
+  DEMO_DEFAULT: z.string().optional(),
   /** How long the host waits for an MCP connection before reporting an error to the UI. */
   MCP_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(15000),
 });
 
 export type HostConfig = z.infer<typeof Env>;
 export const loadHostConfig = (env: NodeJS.ProcessEnv = process.env): HostConfig => Env.parse(env);
+
+/** True when the demo role switcher (seeded users with API keys) may be used. */
+export const demoModeOn = (cfg: HostConfig): boolean =>
+  cfg.DEMO_MODE === undefined ? cfg.NODE_ENV !== 'production' : cfg.DEMO_MODE === '1';
+
+/** Origin of the account API (/auth/*), which lives on the MCP server. Needs the http transport. */
+export const authOrigin = (cfg: HostConfig): string | null =>
+  cfg.MCP_TRANSPORT === 'http' ? new URL(cfg.MCP_URL).origin : null;
 
 export interface HostOrigins {
   /** Canonical URL to open in the browser. */

@@ -121,12 +121,33 @@ export interface RoleConnection {
 export class McpConnections {
   static readonly MAX_OPEN = 6;
   private readonly conns = new Map<number, Promise<RoleConnection>>();
+  private readonly holders = new Map<number, { token: string }>();
   private readonly byId: Map<number, DemoUser>;
   constructor(
     private readonly cfg: HostConfig,
     users: DemoUser[],
   ) {
     this.byId = new Map(users.map((u) => [u.id, u]));
+  }
+
+  /**
+   * Connection for a logged-in account. The bearer token is read from `holder` on EVERY request, so the
+   * browser's silently refreshed 15-minute token is picked up without reconnecting. Keyed apart from the
+   * demo connections (negative id) so the two kinds never share a client.
+   */
+  getAuthed(user: Omit<DemoUser, 'api_key'>, token: string): Promise<RoleConnection> {
+    const key = -user.id;
+    const holder = this.holders.get(key) ?? { token };
+    holder.token = token;
+    this.holders.set(key, holder);
+    let c = this.conns.get(key);
+    if (c) this.conns.delete(key);
+    else {
+      c = this.open({ ...user, api_key: '' }, holder);
+      c.catch(() => this.conns.delete(key));
+    }
+    this.conns.set(key, c);
+    return c;
   }
 
   get(userId: number): Promise<RoleConnection> {
@@ -153,13 +174,22 @@ export class McpConnections {
     this.conns.clear();
   }
 
-  private async open(user: DemoUser): Promise<RoleConnection> {
+  private async open(user: DemoUser, holder?: { token: string }): Promise<RoleConnection> {
     const role = user.role;
     const inner: Transport =
       this.cfg.MCP_TRANSPORT === 'http'
-        ? new StreamableHTTPClientTransport(new URL(this.cfg.MCP_URL), {
-            requestInit: { headers: { Authorization: `Bearer ${user.api_key}` } },
-          })
+        ? new StreamableHTTPClientTransport(
+            new URL(this.cfg.MCP_URL),
+            holder
+              ? {
+                  fetch: (url, init) => {
+                    const headers = new Headers(init?.headers);
+                    headers.set('Authorization', `Bearer ${holder.token}`);
+                    return fetch(url, { ...init, headers });
+                  },
+                }
+              : { requestInit: { headers: { Authorization: `Bearer ${user.api_key}` } } },
+          )
         : new StdioClientTransport({
             command: process.execPath,
             args: ['--import', 'tsx', path.resolve('server/src/index.stdio.ts')],

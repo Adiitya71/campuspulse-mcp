@@ -65,7 +65,8 @@ for (const [port, host, what] of ports) {
 
 // 2. seed
 const keysFile = path.resolve(hostCfg.CAMPUSPULSE_KEYS_FILE);
-if (!fs.existsSync(server.databasePath) || !fs.existsSync(keysFile))
+const keysHavePasswords = fs.existsSync(keysFile) && fs.readFileSync(keysFile, 'utf8').includes('"password"');
+if (!fs.existsSync(server.databasePath) || !keysHavePasswords)
   run('Seeding the database (first run)…', process.execPath, [...tsx, 'scripts/seed.ts']);
 else
   say(
@@ -76,7 +77,7 @@ else
 if (!fs.existsSync('ui/dist/events.html') || newest('ui/src') > mtime('ui/dist/events.html'))
   run('Building ui:// views…', 'npm', ['run', 'build:ui']);
 if (
-  Math.max(newest('host/src/bridge'), newest('host/src/styles'), newest('ui/src/styles')) >
+  Math.max(newest('host/src'), newest('ui/src/styles')) >
   Math.min(mtime('host/public/app.js'), mtime('host/public/styles.css'))
 )
   run('Building the host bundle…', 'npm', ['run', 'build:host']);

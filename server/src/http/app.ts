@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { hostHeaderValidation, originValidation } from '@modelcontextprotocol/express';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler } from '@modelcontextprotocol/server';
+import { createAuthRouter } from '../accounts/routes.js';
 import { apiKeyAuth } from '../auth/httpAuth.js';
 import { principalFromAuthInfo } from '../auth/principal.js';
 import type { AppDeps } from '../context.js';
@@ -54,8 +55,10 @@ export function createHttpApp(deps: AppDeps): Express {
   app.use(
     cors({
       origin: http.corsOrigins,
-      methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      credentials: true, // the refresh cookie travels on /auth/refresh (same site, different port)
       allowedHeaders: [
+        'X-CSRF-Token',
         'Authorization',
         'Content-Type',
         'Accept',
@@ -68,6 +71,7 @@ export function createHttpApp(deps: AppDeps): Express {
     }),
   );
   app.use(express.json({ limit: BODY_LIMIT }));
+  app.use('/auth', createAuthRouter(deps));
 
   app.use(
     '/mcp',
@@ -99,7 +103,7 @@ export function createHttpApp(deps: AppDeps): Express {
     return createServer(deps, principal);
   });
   const node = toNodeHandler(handler);
-  app.all('/mcp', apiKeyAuth(deps.repos), (req, res) => {
+  app.all('/mcp', apiKeyAuth(deps.repos, deps.accounts), (req, res) => {
     void node(req, res, req.body);
   });
 

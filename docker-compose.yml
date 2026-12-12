@@ -1,0 +1,31 @@
+# Local development helpers. `docker compose up -d mailpit` gives you a fake inbox for the verification
+# and reset emails: set EMAIL_PROVIDER=smtp (host 127.0.0.1, port 1025) and open http://127.0.0.1:8025.
+# The full app profile (`docker compose --profile app up`) builds the Dockerfile and points it at Mailpit.
+services:
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - '127.0.0.1:1025:1025' # SMTP
+      - '127.0.0.1:8025:8025' # web inbox
+    restart: unless-stopped
+
+  app:
+    profiles: ['app']
+    build: .
+    depends_on: [mailpit]
+    ports:
+      - '127.0.0.1:3001:3001'
+    environment:
+      NODE_ENV: production
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET (32+ chars) in your shell or .env}
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      HTTP_HOST: 0.0.0.0
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      SEED_ON_START: '1'
+    volumes:
+      - campuspulse-data:/app/data
+
+volumes:
+  campuspulse-data:

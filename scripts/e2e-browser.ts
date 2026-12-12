@@ -10,7 +10,7 @@ import { chromium, type Frame, type Page } from '@playwright/test';
 import { freePort, reseed, useSmokeEnv } from './lib/demoEnv.js';
 
 useSmokeEnv();
-reseed();
+await reseed();
 const { startHost } = await import('../host/src/server.js');
 const { loadHostConfig } = await import('../host/src/config.js');
 

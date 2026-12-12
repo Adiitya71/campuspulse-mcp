@@ -36,10 +36,13 @@ export default defineConfig({
     modulePreload: false,
     // An ordinary JS entry rather than library mode: library mode leaves ES output unminified.
     rollupOptions: {
-      input: path.resolve(import.meta.dirname, 'src/bridge/web.ts'),
+      input: {
+        app: path.resolve(import.meta.dirname, 'src/bridge/web.ts'),
+        auth: path.resolve(import.meta.dirname, 'src/auth/auth.ts'),
+      },
       output: {
         format: 'es',
-        entryFileNames: 'app.js',
+        entryFileNames: '[name].js',
         // styles.css keeps its name: index.html links it and the server stamps ?v=build.
         assetFileNames: (a) => (a.names?.[0]?.endsWith('.css') ? 'styles.css' : 'assets/[name][extname]'),
       },

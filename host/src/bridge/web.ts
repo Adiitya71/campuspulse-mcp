@@ -16,7 +16,8 @@ import { initComposer, setBusy, setHint } from './composer.js';
 import { $, el, hydrateIcons, initials, MOD, transition, typing } from './dom.js';
 import { initInspector, isDockOpen, onDockChange, setDock, toggleDock } from './inspector.js';
 import { closePalette, initPalette, openPalette } from './palette.js';
-import { api, state, type Config, type Role, type ToolInfo } from './state.js';
+import { logout, silentRefresh } from './session.js';
+import { api, state, type Config, type Role, type ToolInfo, type User } from './state.js';
 import {
   effectiveTheme,
   hostStyles,
@@ -190,8 +191,10 @@ interface SessionInfo {
   tools: number;
   toolList?: ToolInfo[];
 }
+/** The logged-in account (null in demo mode, where the role switcher picks a seeded user). */
+let account: User | null = null;
 async function startSession(userId: number): Promise<void> {
-  const user = state.cfg!.users.find((u) => u.id === userId) ?? state.cfg!.users[0]!;
+  const user = account ?? state.cfg!.users.find((u) => u.id === userId) ?? state.cfg!.users[0]!;
   select.value = String(user.id);
   select.disabled = true;
   state.label = `${user.role} #${user.id}`;
@@ -204,7 +207,7 @@ async function startSession(userId: number): Promise<void> {
   hideConnError();
   let s: SessionInfo;
   try {
-    s = await api('/api/session', { userId: user.id }, 25_000);
+    s = await api('/api/session', account ? {} : { userId: user.id }, 25_000);
   } catch (err) {
     state.sessionId = '';
     showConnError(
@@ -221,7 +224,7 @@ async function startSession(userId: number): Promise<void> {
   state.role = s.role;
   state.user = user;
   state.tools = s.toolList ?? [];
-  localStorage.setItem('cp-user', String(user.id));
+  if (!account) localStorage.setItem('cp-user', String(user.id));
   select.value = String(user.id);
   state.bridges.forEach((b) => void b.teardownResource({}).catch(() => undefined));
   state.bridges.clear();
@@ -289,10 +292,34 @@ async function main(): Promise<void> {
     state.cfg.llm === 'mock'
       ? 'Deterministic mock model (no API key needed)'
       : `Model provider: ${state.cfg.llm}`;
-  fillUsers(state.cfg.users);
-  const saved = Number(localStorage.getItem('cp-user'));
-  const first = state.cfg.users.find((u) => u.role === 'student') ?? state.cfg.users[0]!;
-  await startSession(state.cfg.users.some((u) => u.id === saved) ? saved : first.id);
+  const flag = localStorage.getItem('cp-demo');
+  const demoChosen = state.cfg.demoMode && (flag === '1' || (state.cfg.demoDefault && flag !== '0'));
+  if (state.cfg.authUrl && !demoChosen) {
+    // Real login: the refresh cookie gives us an access token, or we go to the login page.
+    const me = await silentRefresh(state.cfg.authUrl);
+    if (!me) return void location.replace('/login');
+    account = { id: me.id, name: me.name, role: me.role };
+    document.body.dataset.auth = 'account';
+    $('account-name').textContent = me.name;
+    select.hidden = true;
+    $('logout').addEventListener('click', () => void logout());
+    await startSession(me.id);
+  } else if (state.cfg.demoMode) {
+    // Demo mode: the old role switcher with seeded users, clearly marked.
+    document.body.dataset.auth = 'demo';
+    $('exit-demo').addEventListener('click', () => localStorage.setItem('cp-demo', '0'));
+    fillUsers(state.cfg.users);
+    const saved = Number(localStorage.getItem('cp-user'));
+    const first = state.cfg.users.find((u) => u.role === 'student') ?? state.cfg.users[0]!;
+    await startSession(state.cfg.users.some((u) => u.id === saved) ? saved : first.id);
+  } else {
+    showConnError(
+      'Login is not available',
+      'This host has no account API. Use MCP_TRANSPORT=http.',
+      () => void main(),
+    );
+    return;
+  }
   if (window.innerWidth >= 768) $('input').focus();
 }
 

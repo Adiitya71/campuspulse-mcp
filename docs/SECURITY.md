@@ -193,3 +193,13 @@ the MCP server is an **OAuth 2.1 resource server**:
   host; the MCP server is where security is enforced.
 - The sandbox proxy relies on browser iframe isolation. The demo uses `localhost` ports as separate
   origins; production should serve the proxy from a separate domain.
+
+## Accounts (v2 / M1)
+
+See [AUTH.md](AUTH.md) for the full table. Threats added by real accounts: credential stuffing and brute
+force (lockout, per-IP limits, generic errors), OTP guessing (5 tries, 10 minutes, hashed), refresh-token theft
+(rotation + family revocation), CSRF on the cookie flow (Origin + HMAC token), XSS reading tokens (access token
+in memory only, refresh token httpOnly), account enumeration (identical answers), role escalation at sign-up
+(`role` is rejected; `role_request` only records a request), IDOR on devices (queries are scoped to the caller),
+JWT `alg: none` and wrong-purpose tokens (HS256 only, `typ` checked).
+

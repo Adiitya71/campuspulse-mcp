@@ -6,6 +6,8 @@ import { createServer } from '../server/src/createServer.js';
 import { openDatabase } from '../server/src/db/connection.js';
 import { Repos } from '../server/src/db/repos.js';
 import { seedDatabase, type SeededKey } from '../server/src/db/seedData.js';
+import { AccountService } from '../server/src/accounts/service.js';
+import type { EmailProvider, SmsProvider } from '../server/src/accounts/providers.js';
 import type { Principal } from '../server/src/auth/principal.js';
 import { addDays, localDate } from '../server/src/lib/time.js';
 import { WeatherService } from '../server/src/services/weather.js';
@@ -57,7 +59,27 @@ export function fakeFetch(mode: 'ok' | 'down' | 'http500' | 'garbage' | 'slow' =
   return f;
 }
 
+/** Captures every email/SMS instead of sending it, so tests can read the one-time codes. */
+export class Outbox implements EmailProvider, SmsProvider {
+  readonly name = 'capture';
+  sent: Array<{ to: string; text: string; subject?: string }> = [];
+  send(m: { to: string; text: string; subject?: string }): Promise<void> {
+    this.sent.push(m);
+    return Promise.resolve();
+  }
+  /** The most recent 6-digit code sent to this address or number. */
+  codeFor(to: string): string {
+    const m = [...this.sent].reverse().find((x) => x.to === to);
+    const code = m && /\b(\d{6})\b/.exec(m.text);
+    if (!code) throw new Error(`no code sent to ${to}`);
+    return code[1]!;
+  }
+}
+
 export interface TestEnv {
+  /** Controls the clock used by deps.now and the account service. */
+  clock: { t: number };
+  outbox: Outbox;
   deps: AppDeps;
   keys: SeededKey[];
   fetch: FetchMock;
@@ -65,9 +87,16 @@ export interface TestEnv {
 }
 
 /** Seeded in-memory database + weather service backed by a fake fetch. */
-export function makeEnv(opts: { weather?: Parameters<typeof fakeFetch>[0]; now?: Date } = {}): TestEnv {
+export function makeEnv(
+  opts: { weather?: Parameters<typeof fakeFetch>[0]; now?: Date; env?: Record<string, string> } = {},
+): TestEnv {
   const now = opts.now ?? NOW;
-  const config = loadConfig({ CAMPUS_TIMEZONE: TZ, DATABASE_PATH: ':memory:' } as NodeJS.ProcessEnv);
+  const config = loadConfig({
+    CAMPUS_TIMEZONE: TZ,
+    DATABASE_PATH: ':memory:',
+    AUTH_RATE_LIMIT_PER_MINUTE: '3000',
+    ...opts.env,
+  } as NodeJS.ProcessEnv);
   const repos = new Repos(openDatabase(':memory:'));
   const keys = seedDatabase(repos, { now, lat: config.campus.lat, lon: config.campus.lon, timezone: TZ });
   const fetch = fakeFetch(opts.weather ?? 'ok');
@@ -79,8 +108,18 @@ export function makeEnv(opts: { weather?: Parameters<typeof fakeFetch>[0]; now?:
     retryDelayMs: 1,
     timeoutMs: 50,
   });
-  const deps: AppDeps = { config, repos, weather, now: () => now };
+  const clock = { t: now.getTime() };
+  const outbox = new Outbox();
+  const accounts = new AccountService(
+    repos,
+    config.auth,
+    { email: outbox, sms: outbox },
+    () => new Date(clock.t),
+  );
+  const deps: AppDeps = { config, repos, weather, accounts, now: () => new Date(clock.t) };
   return {
+    clock,
+    outbox,
     deps,
     keys,
     fetch,

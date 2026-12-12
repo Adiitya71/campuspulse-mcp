@@ -28,41 +28,52 @@ if (!chrome) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-lh-'));
 let failed = false;
+// The app (opened in demo mode, so the audit does not stop at the login redirect) and the login page.
+const TARGETS = [
+  { name: 'app  ', url: URL, schemes: ['light', 'dark'] as const },
+  { name: 'login', url: new globalThis.URL('login', URL).href, schemes: ['light'] as const },
+];
 for (const form of ['desktop', 'mobile'] as const) {
-  for (const scheme of ['light', 'dark'] as const) {
-    const out = path.join(tmp, `${form}-${scheme}.json`);
-    const profile = path.join(tmp, `profile-${form}-${scheme}`);
-    const ctx = await chromium.launchPersistentContext(profile, { executablePath: chrome, headless: true });
-    const page = await ctx.newPage();
-    await page.goto(URL);
-    await page.evaluate((t) => localStorage.setItem('cp-theme', t), scheme);
-    await page.reload();
-    const seen = await page.evaluate(() => document.documentElement.dataset.scheme);
-    await ctx.close();
-    if (seen !== scheme) throw new Error(`profile did not apply ${scheme} (data-scheme=${seen})`);
-    const flags = `--headless=new --user-data-dir=${profile}`;
-    execFileSync(
-      'npx',
-      [
-        'lighthouse',
-        URL,
-        ...(form === 'desktop' ? ['--preset=desktop'] : []),
-        '--only-categories=performance,accessibility,best-practices',
-        `--chrome-flags=${flags}`,
-        '--disable-storage-reset',
-        '--output=json',
-        `--output-path=${out}`,
-        '--quiet',
-      ],
-      { env: { ...process.env, CHROME_PATH: chrome }, stdio: ['ignore', 'inherit', 'inherit'] },
-    );
-    const cats = (
-      JSON.parse(fs.readFileSync(out, 'utf8')) as { categories: Record<string, { score: number }> }
-    ).categories;
-    const scores = Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, Math.round(v.score * 100)]));
-    const ok = Object.values(scores).every((s) => s >= MIN);
-    failed ||= !ok;
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${form.padEnd(7)} ${scheme.padEnd(5)}`, scores);
+  for (const target of TARGETS) {
+    for (const scheme of target.schemes) {
+      const out = path.join(tmp, `${form}-${scheme}.json`);
+      const profile = path.join(tmp, `profile-${form}-${scheme}`);
+      const ctx = await chromium.launchPersistentContext(profile, { executablePath: chrome, headless: true });
+      const page = await ctx.newPage();
+      await page.goto(new globalThis.URL('login', URL).href); // stable page (no redirect) to seed storage
+      await page.evaluate((t) => {
+        localStorage.setItem('cp-theme', t);
+        localStorage.setItem('cp-demo', '1');
+      }, scheme);
+      await page.goto(target.url);
+      const seen =
+        target.name === 'app  ' ? await page.evaluate(() => document.documentElement.dataset.scheme) : scheme;
+      await ctx.close();
+      if (seen !== scheme) throw new Error(`profile did not apply ${scheme} (data-scheme=${seen})`);
+      const flags = `--headless=new --user-data-dir=${profile}`;
+      execFileSync(
+        'npx',
+        [
+          'lighthouse',
+          target.url,
+          ...(form === 'desktop' ? ['--preset=desktop'] : []),
+          '--only-categories=performance,accessibility,best-practices',
+          `--chrome-flags=${flags}`,
+          '--disable-storage-reset',
+          '--output=json',
+          `--output-path=${out}`,
+          '--quiet',
+        ],
+        { env: { ...process.env, CHROME_PATH: chrome }, stdio: ['ignore', 'inherit', 'inherit'] },
+      );
+      const cats = (
+        JSON.parse(fs.readFileSync(out, 'utf8')) as { categories: Record<string, { score: number }> }
+      ).categories;
+      const scores = Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, Math.round(v.score * 100)]));
+      const ok = Object.values(scores).every((s) => s >= MIN);
+      failed ||= !ok;
+      console.log(`${ok ? 'PASS' : 'FAIL'}  ${target.name} ${form.padEnd(7)} ${scheme.padEnd(5)}`, scores);
+    }
   }
 }
 fs.rmSync(tmp, { recursive: true, force: true });

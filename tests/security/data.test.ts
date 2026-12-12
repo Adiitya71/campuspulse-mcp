@@ -30,10 +30,14 @@ describe('injection safety', () => {
     const q = await c.callTool({ name: 'search_events', arguments: { query: "' OR '1'='1" } });
     expect(q.isError).toBeFalsy();
     expect(structured<{ total: number }>(q).total).toBe(0);
-    const t = env.deps.repos.db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table'").get() as {
-      n: number;
-    };
-    expect(t.n).toBe(5);
+    const names = (
+      env.deps.repos.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as {
+        name: string;
+      }[]
+    ).map((r) => r.name);
+    for (const t of ['users', 'venues', 'events', 'registrations', 'audit_log', 'accounts'])
+      expect(names).toContain(t);
+    expect(names).toHaveLength(12); // 5 original + schema_migrations + 6 account tables: nothing was dropped or added
     await c.close();
   });
 
