@@ -82,6 +82,20 @@ if (
 )
   run('Building the host bundle…', 'npm', ['run', 'build:host']);
 
+// 3b. email: Mailpit (local inbox) when Docker is running, otherwise the console provider
+let emailProvider = process.env.EMAIL_PROVIDER ?? 'console';
+if (emailProvider === 'smtp') {
+  const up = spawnSync('docker', ['compose', 'up', '-d', 'mailpit'], { stdio: 'ignore' });
+  if (up.status === 0) say('Mailpit started: inbox at http://127.0.0.1:8025');
+  else {
+    console.warn(
+      '\x1b[33m[dev:all] WARNING: Docker is not installed or not running, so Mailpit could not start. ' +
+        'Falling back to EMAIL_PROVIDER=console: verification codes are printed in this terminal (DEV ONLY).\x1b[0m',
+    );
+    emailProvider = 'console';
+  }
+}
+
 // 4. start
 const children: ChildProcess[] = [];
 function start(name: string, color: number, script: string, env: Record<string, string>): ChildProcess {
@@ -131,7 +145,10 @@ async function waitFor(url: string, what: string, ms = 30_000): Promise<void> {
   die(`${what} did not become ready at ${url}`);
 }
 
-start('mcp', 35, 'server/src/index.http.ts', { LOG_LEVEL: process.env.LOG_LEVEL ?? 'info' });
+start('mcp', 35, 'server/src/index.http.ts', {
+  LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
+  EMAIL_PROVIDER: emailProvider,
+});
 await waitFor(`http://127.0.0.1:${server.http.port}/healthz`, 'MCP server');
 start('host', 32, 'host/src/server.ts', { MCP_TRANSPORT: 'http', MCP_URL: mcpUrl });
 await waitFor(`http://127.0.0.1:${hostCfg.HOST_PORT}/api/config`, 'Host');

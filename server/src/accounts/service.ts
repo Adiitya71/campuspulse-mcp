@@ -6,7 +6,8 @@ import { writeAudit } from '../lib/audit.js';
 import { logger } from '../lib/logger.js';
 import { hmacHex, sha256Hex, subkey } from './crypto.js';
 import { AUDIENCE, ISSUER, signJwt, verifyJwt, type JwtClaims } from './jwt.js';
-import { OtpCooldown, OtpService, type OtpPurpose } from './otp.js';
+import { renderCodeEmail } from './emailTemplate.js';
+import { OTP_TTL_MS, OtpCooldown, OtpService, type OtpPurpose } from './otp.js';
 import { dummyHash, hashPassword, passwordProblem, verifyPassword } from './passwords.js';
 import type { EmailProvider, SmsProvider } from './providers.js';
 import { AccountStore, type AccountRow } from './store.js';
@@ -249,12 +250,19 @@ export class AccountService {
       verify_phone: 'verify your phone',
       reset_password: 'reset your password',
     }[purpose];
-    const text = `Your CampusPulse code to ${what} is ${code}. It expires in 10 minutes. Never share it with anyone.`;
+    const mail = renderCodeEmail({
+      code,
+      purpose: what,
+      expiresAt: new Date(this.now().getTime() + OTP_TTL_MS),
+      timeZone: this.cfg.timezone,
+      minutes: OTP_TTL_MS / 60_000,
+    });
+    const text = `CampusPulse: your code to ${what} is ${code}. It expires in ${OTP_TTL_MS / 60_000} minutes. Never share it.`;
     try {
       if (purpose === 'verify_phone') {
         if (!account.phone) throw new AuthFailure(400, 'no_phone', 'Add a phone number first.');
         await this.mail.sms.send({ to: account.phone, text });
-      } else await this.mail.email.send({ to: account.email, subject: 'Your CampusPulse code', text });
+      } else await this.mail.email.send({ to: account.email, ...mail });
     } catch (e) {
       if (e instanceof AuthFailure) throw e;
       logger.error('otp delivery failed', { purpose, accountId: account.id, error: String(e) });

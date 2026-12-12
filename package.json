@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "description": "CampusPulse: a weather-aware campus event manager built as an MCP app (server + UI resources + LLM host).",
   "scripts": {
+    "mail:up": "docker compose up -d mailpit",
+    "mail:down": "docker compose stop mailpit",
     "dev:all": "tsx scripts/dev-all.ts",
     "dev": "tsx watch server/src/index.http.ts",
     "build": "npm run build:ui && npm run build:host && npm run typecheck",

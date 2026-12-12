@@ -45,7 +45,7 @@ const EnvSchema = z.object({
   /** Optional allow-list of sign-up email domains, e.g. "campus.example.edu". Empty = any domain. */
   ALLOWED_EMAIL_DOMAINS: csv(''),
   EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
-  EMAIL_FROM: z.string().default('CampusPulse <no-reply@campus.example.edu>'),
+  EMAIL_FROM: z.string().default('CampusPulse <no-reply@campuspulse.local>'),
   SMTP_HOST: z.string().default('127.0.0.1'),
   SMTP_PORT: z.coerce.number().int().default(1025),
   SMTP_USER: z.string().optional(),
@@ -53,7 +53,7 @@ const EnvSchema = z.object({
   SMTP_SECURE: z
     .string()
     .default('0')
-    .transform((v) => v === '1'),
+    .transform((v) => v === '1' || v.toLowerCase() === 'true'),
   SMS_PROVIDER: z.enum(['console', 'twilio']).default('console'),
   TWILIO_ACCOUNT_SID: z.string().optional(),
   TWILIO_AUTH_TOKEN: z.string().optional(),
@@ -65,6 +65,8 @@ export type AuthConfig = {
   /** Dev-only: OTPs may be printed to the console and demo mode is on by default. */
   devMode: boolean;
   secret: string;
+  /** Campus time zone, used to print code expiry times in emails. */
+  timezone: string;
   accessTtlSeconds: number;
   refreshTtlDays: number;
   cookieSecure: boolean;
@@ -140,6 +142,7 @@ function authConfig(e: z.infer<typeof EnvSchema>, databasePath: string): AuthCon
     production,
     devMode: !production,
     secret: resolveSecret(e, databasePath),
+    timezone: e.CAMPUS_TIMEZONE,
     accessTtlSeconds: e.ACCESS_TOKEN_TTL_SECONDS,
     refreshTtlDays: e.REFRESH_TOKEN_TTL_DAYS,
     cookieSecure: e.COOKIE_SECURE === 'auto' ? production || https : e.COOKIE_SECURE === '1',

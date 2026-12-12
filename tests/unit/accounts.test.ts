@@ -170,3 +170,33 @@ describe('one-time codes', () => {
     expect(otp.check(accountId, 'reset_password', code)).toBe('none');
   });
 });
+
+describe('code email template', () => {
+  it('has the code large, the expiry time and the ignore line, in text and HTML', async () => {
+    const { renderCodeEmail } = await import('../../server/src/accounts/emailTemplate.js');
+    const m = renderCodeEmail({
+      code: '123456',
+      purpose: 'reset your password',
+      expiresAt: new Date('2026-12-11T05:00:00Z'),
+      timeZone: 'Asia/Kolkata',
+      minutes: 10,
+    });
+    expect(m.subject).toContain('123456');
+    expect(m.text).toMatch(/123456/);
+    expect(m.text).toMatch(/expires in 10 minutes \(at 10:30/);
+    expect(m.text).toMatch(/did not sign up or ask for this, ignore/);
+    expect(m.html).toContain('font-size:38px');
+    expect(m.html).toContain('reset your password');
+  });
+  it('describes the active provider for the startup line', async () => {
+    const { describeEmail } = await import('../../server/src/accounts/providers.js');
+    const { loadConfig } = await import('../../server/src/config.js');
+    const d = (e: Record<string, string>) =>
+      describeEmail(loadConfig({ DATABASE_PATH: ':memory:', ...e } as NodeJS.ProcessEnv).auth);
+    expect(d({ EMAIL_PROVIDER: 'smtp' })).toBe('Email: smtp (Mailpit) inbox at http://127.0.0.1:8025');
+    expect(d({ EMAIL_PROVIDER: 'console' })).toMatch(/^Email: console \(DEV ONLY\)/);
+    expect(d({ EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'smtp.example.com', SMTP_PORT: '587' })).toBe(
+      'Email: smtp (smtp.example.com:587)',
+    );
+  });
+});

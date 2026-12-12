@@ -14,6 +14,8 @@ export interface Message {
   to: string;
   subject: string;
   text: string;
+  /** Optional HTML alternative (the text part is always sent too). */
+  html?: string;
 }
 export interface EmailProvider {
   readonly name: string;
@@ -61,7 +63,13 @@ export class SmtpEmail implements EmailProvider {
     });
   }
   async send(m: Message): Promise<void> {
-    await this.transport.sendMail({ from: this.cfg.from, to: m.to, subject: m.subject, text: m.text });
+    await this.transport.sendMail({
+      from: this.cfg.from,
+      to: m.to,
+      subject: m.subject,
+      text: m.text,
+      ...(m.html ? { html: m.html } : {}),
+    });
   }
 }
 
@@ -91,4 +99,13 @@ export function createProviders(auth: AuthConfig): { email: EmailProvider; sms: 
     email: auth.email.provider === 'smtp' ? new SmtpEmail(auth.email) : new ConsoleEmail(auth.devMode),
     sms: auth.sms.provider === 'twilio' ? new TwilioSms(auth.sms) : new ConsoleSms(auth.devMode),
   };
+}
+
+/** One line for the startup log: which email provider is active and where to see the mail. */
+export function describeEmail(auth: AuthConfig): string {
+  if (auth.email.provider === 'console')
+    return 'Email: console (DEV ONLY): codes are printed in this terminal';
+  const { host, port } = auth.email.smtp;
+  const local = ['127.0.0.1', 'localhost', '::1'].includes(host) && port === 1025;
+  return local ? `Email: smtp (Mailpit) inbox at http://${host}:8025` : `Email: smtp (${host}:${port})`;
 }
