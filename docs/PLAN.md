@@ -21,7 +21,7 @@ enforces capacity.
 
 **In scope:**
 - One MCP server with:
-  - 7 tools, 4 resources and 2 prompts.
+  - 8 tools, 4 resources and 2 prompts.
   - 3 `ui://` views.
   - stdio and Streamable HTTP transports.
   - API-key authentication with 3 roles.
@@ -69,6 +69,7 @@ enforces capacity.
 | `get_event_details` | all | One event with seats left, the forecast, and attendees (admin or the event's organizer only) | event detail (events view) |
 | `register_for_event` | all (self only; admin may register others) | Capacity, duplicates and idempotency | called from the UI |
 | `cancel_registration` | all (self only; admin may cancel others) | Frees the seat; idempotent; closed once the event started | called from the UI |
+| `my_registrations` | all (always the caller's own) | Upcoming registrations with seats left and weather; no parameters | events view, "My events" mode |
 | `create_event` | organizer, admin | Validation, conflict detection, alternatives on conflict | schedule |
 | `suggest_best_slot` | organizer, admin | Ranks free slots, with a rain penalty for outdoor venues | schedule |
 | `event_analytics` | organizer (own events), admin (all events) | Registrations, fill rate, top categories, 28-day timeline | analytics (dashboard view) |
@@ -93,7 +94,7 @@ Milestones M0 to M7 were built and checked in order. The commit history mirrors 
 |---|---|---|
 | M0 | Scaffold, tooling, git | `npm install`, lint and typecheck are clean |
 | M1 | DB schema, seed, repositories, weather service | Unit tests pass; the seed reports its counts |
-| M2 | 7 tools, 4 resources, 2 prompts over stdio | Integration tests through an in-memory MCP client |
+| M2 | 8 tools, 4 resources, 2 prompts over stdio | Integration tests through an in-memory MCP client |
 | M3 | 3 `ui://` views | Views render in jsdom with a real AppBridge; `callServerTool` works |
 | M4 | Streamable HTTP, API keys, RBAC, rate limits | Security tests and curl checks |
 | M5 | Web host, LLM loop, sandbox proxy, inspector | Smoke run and browser e2e |

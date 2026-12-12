@@ -38,7 +38,7 @@ Owner: Member 3. Every control below is tested. The test name is in the last col
 1. **Visibility.** [`policy.ts`](../server/src/auth/policy.ts#L11) is the single table of which role
    may use each tool, resource and prompt. A middleware on `tools/list`, `resources/list`,
    `resources/templates/list` and `prompts/list` removes anything the role may not use
-   ([`createServer.ts:55`](../server/src/createServer.ts#L55)). A student sees 3 tools; organizers and
+   ([`createServer.ts:55`](../server/src/createServer.ts#L55)). A student sees 5 tools; organizers and
    admins see 6.
 2. **Calls.** The handler re-checks the policy **before input validation**
    ([`defineTool.ts:48`](../server/src/tools/defineTool.ts#L48)). A student who calls a hidden tool, even
@@ -51,6 +51,7 @@ Owner: Member 3. Every control below is tested. The test name is in the last col
    - `cancel_registration`: available to every role, but only for yourself unless you are an admin; it runs
      in an immediate transaction, is idempotent (`not_registered` on a repeat) and is refused once the event
      has started ([`cancelRegistration.ts`](../server/src/tools/cancelRegistration.ts)).
+   - `my_registrations`: takes no parameters, so the user can only be the principal behind the API key; user A can never list user B's registrations (tested, including a forged `user_id`).
    - `get_event_details` attendees: the list of who registered is included only for admins and for the
      event's own organizer; students never receive it (tested in `tools.test.ts`, "attendee privacy").
    - `event_analytics`: organizers see only their own events, and asking about another organizer's

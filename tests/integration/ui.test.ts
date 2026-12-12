@@ -219,6 +219,35 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     expect(sv.errors).toEqual([]);
   });
 
+  it("my events: lists the caller's registrations, Cancel removes one and refreshes, empty state offers browsing", async () => {
+    const env = makeEnv();
+    const c = await open(env, 4);
+    const v = await mountView('events', c);
+    mounted.push(v);
+    const mineCall = async () =>
+      (await c.callTool({ name: 'my_registrations', arguments: {} })) as CallToolResult;
+    const first = await mineCall();
+    const ids = (first.structuredContent as { events: Array<{ id: number }> }).events.map((e) => e.id);
+    expect(ids.length).toBeGreaterThan(1);
+    await v.sendToolResult(first);
+    await v.waitFor(() => v.doc.querySelectorAll('article.card').length === ids.length);
+    expect(v.doc.querySelector('h1')!.textContent).toBe('My events');
+    expect(v.doc.querySelectorAll('button[aria-label^="Cancel registration"]').length).toBe(ids.length);
+
+    // Cancel the first: the server drops it and the list is refreshed from my_registrations.
+    (v.doc.querySelector('button[aria-label^="Cancel registration"]') as HTMLButtonElement).click();
+    await v.waitFor(() => !env.deps.repos.isRegistered(ids[0]!, 4));
+    await v.waitFor(() => v.doc.querySelectorAll('article.card').length === ids.length - 1);
+    expect(v.doc.querySelector(`article[data-event-id="${ids[0]}"]`)).toBeNull();
+
+    // No registrations: the empty state with a way to browse.
+    env.deps.repos.db.prepare('DELETE FROM registrations WHERE user_id = ?').run(4);
+    await v.sendToolResult(await mineCall());
+    await v.waitFor(() => /You have no registrations yet/.test(v.doc.body.textContent ?? ''));
+    expect(v.doc.querySelector('button.primary')!.textContent).toBe('Browse events');
+    expect(v.errors).toEqual([]);
+  });
+
   it('schedule view draws busy blocks and ranked suggested slots', async () => {
     const env = makeEnv();
     const c = await open(env, 'organizer');

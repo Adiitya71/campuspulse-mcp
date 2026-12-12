@@ -87,7 +87,7 @@ postMessage JSON-RPC, and the proxy checks message origins ([`sandbox.html:99`](
 
 **A11. How does role-based tool visibility work?** All tools are registered. A middleware on the `*/list`
 methods removes what the role may not use ([`createServer.ts:55`](../server/src/createServer.ts#L55)),
-based on [`POLICY`](../server/src/auth/policy.ts#L11). Handlers also re-check. A student sees 3 tools; an
+based on [`POLICY`](../server/src/auth/policy.ts#L11). Handlers also re-check. A student sees 5 tools; an
 organizer sees 6.
 
 **A12. What makes the LLM part "LLM-driven tool use" and not hardcoded?**

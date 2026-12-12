@@ -58,6 +58,16 @@ async function axeViolations(f: Frame): Promise<string[]> {
     `axe.run(document,{runOnly:['wcag2a','wcag2aa','wcag21aa','best-practice']}).then(r=>r.violations.map(v=>v.id+' x'+v.nodes.length+' '+v.nodes[0].target.join(' ')))`,
   )) as string[];
 }
+/** Any view frame (not only the newest) that contains the selector: frame order is not reliable. */
+async function anyViewFrame(p: Page, selector: string): Promise<Frame> {
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    for (const f of p.frames().filter((x) => x.parentFrame()?.url().includes('/sandbox.html')))
+      if (await f.$(selector).catch(() => null)) return f;
+    if (Date.now() > deadline) throw new Error(`no view frame containing ${selector}`);
+    await p.waitForTimeout(100);
+  }
+}
 const connected = (p: Page) => p.waitForSelector('#meta[data-state="ok"]', { timeout: 15_000 });
 const toolCount = async (p: Page) => Number(/(\d+) tools/.exec((await p.textContent('#meta')) ?? '')?.[1]);
 
@@ -488,6 +498,71 @@ async function run(type: BrowserType): Promise<void> {
         await page.keyboard.press('Escape');
         await page.waitForSelector('#settings:not([open])', { state: 'attached' });
         return 'one row';
+      },
+    );
+
+    await check(
+      'flow: organizer creates an event, student finds + registers, My events lists it, Cancel removes it',
+      async () => {
+        // Both engines share one database: a different day each, early enough not to clash with the seed.
+        const day = new Date(Date.now() + (engine === 'chromium' ? 6 : 7) * 86_400_000)
+          .toISOString()
+          .slice(0, 10);
+        const title = `Flow ${engine}`;
+        await switchTo(page, 'organizer');
+        await ask(page, `Create a tech event "${title}" on ${day} at 07:00 at Central Lawn with 50 seats.`);
+        const made = await page.$$eval('.msg.assistant:last-child .step', (l) =>
+          l.map((e) => `${(e as HTMLElement).dataset.tool}:${(e as HTMLElement).dataset.status}`),
+        );
+        if (made.join() !== 'create_event:ok') throw new Error(`create steps: ${made.join()}`);
+        const id = Number(
+          /#(\d+)/.exec((await page.textContent('.msg.assistant:last-child .msg-text')) ?? '')?.[1],
+        );
+        if (!id) throw new Error('the reply does not show the new event id');
+
+        await switchTo(page, 'student');
+        await ask(page, `show ${title}`);
+        let f = await viewFrame(page, `article[data-event-id="${id}"]`); // the new event is in search_events
+        await f.locator(`article[data-event-id="${id}"] button.primary`).click();
+        await f.waitForSelector(`article[data-event-id="${id}"] button.done`, { timeout: 10_000 });
+
+        // "My events" in the rail: lists it.
+        const n = await page.$$eval('.msg.assistant', (l) => l.length);
+        await page.click('.rail-item[data-nav="mine"]');
+        await page.waitForFunction(
+          (c) => {
+            const l = document.querySelectorAll('.msg.assistant');
+            return l.length > c && !l[l.length - 1]!.hasAttribute('aria-busy');
+          },
+          n,
+          { timeout: 25_000 },
+        );
+        const title2 = await page.$eval('.msg.assistant:last-child .view-title', (e) => e.textContent);
+        if (title2 !== 'My events') throw new Error(`card is titled "${title2}"`);
+        f = await anyViewFrame(
+          page,
+          `.head:has(h1:has-text("My events")) + .grid article[data-event-id="${id}"]`,
+        );
+
+        // Cancel there: the row disappears and the list refreshes.
+        await f.locator(`article[data-event-id="${id}"] button[aria-label^="Cancel registration"]`).click();
+        await f.waitForSelector(`article[data-event-id="${id}"]`, { state: 'detached', timeout: 10_000 });
+
+        // The command palette has the entry too. (Focus is inside the view's iframe after the click, and
+        // host shortcuts only fire from the host page, so go back to the message box first.)
+        await page.focus('#input');
+        await page.keyboard.press('ControlOrMeta+KeyK');
+        await page.waitForSelector('#palette[open]');
+        await page.keyboard.type('my events');
+        await page.waitForTimeout(250);
+        const opts = await page.$$eval('#palette-list [role=option]', (o) =>
+          o.map((x) => x.textContent ?? ''),
+        );
+        if (!opts.some((t) => /my registered events/i.test(t)))
+          throw new Error(`palette has no "my registered events" entry; it lists: ${opts.join(' | ')}`);
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#palette:not([open])', { state: 'attached' });
+        return `#${id}`;
       },
     );
 

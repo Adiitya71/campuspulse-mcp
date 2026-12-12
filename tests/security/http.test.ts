@@ -97,8 +97,9 @@ describe('access control over HTTP', () => {
       'get_event_details',
       'register_for_event',
       'cancel_registration',
+      'my_registrations',
     ]);
-    expect((await o.listTools()).tools).toHaveLength(7);
+    expect((await o.listTools()).tools).toHaveLength(8);
     await s.close();
     await o.close();
   });

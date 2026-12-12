@@ -2,6 +2,7 @@
 import {
   Activity,
   ArrowUp,
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   CalendarPlus,
@@ -46,6 +47,7 @@ export const ICONS = {
   'arrow-up': ArrowUp,
   'calendar-clock': CalendarClock,
   calendar: CalendarDays,
+  'calendar-check': CalendarCheck,
   'calendar-plus': CalendarPlus,
   chart: ChartColumn,
   check: Check,
@@ -90,6 +92,7 @@ export const TOOL_ICONS: Record<string, IconName> = {
   get_event_details: 'info',
   register_for_event: 'ticket',
   cancel_registration: 'circle-x',
+  my_registrations: 'calendar-check',
   create_event: 'calendar-plus',
   suggest_best_slot: 'calendar-clock',
   event_analytics: 'chart',

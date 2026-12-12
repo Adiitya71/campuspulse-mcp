@@ -173,6 +173,60 @@ describe('agent loop with the mock provider (real MCP server in memory)', () => 
     await client.close();
   });
 
+  it('"my events", "my registrations", "what am I registered for" and /mine call my_registrations', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'student');
+    const conn = asConnection(client, 'student');
+    for (const phrase of ['my events', 'Show my registrations', 'what am I registered for?', '/mine']) {
+      const out = await runTurn(newSession('student'), phrase, conn, new MockProvider(), ctx);
+      expect(
+        out.steps.map((x) => x.tool),
+        phrase,
+      ).toEqual(['my_registrations']);
+      expect(out.steps[0]!.uiResourceUri).toBe('ui://campuspulse/events.html');
+      expect(out.reply).toMatch(/registered for \d+ upcoming event/i);
+    }
+    await client.close();
+  });
+
+  it('create from the spec sentence: id in the reply, and the event shows up in search_events', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'organizer');
+    const out = await runTurn(
+      newSession('organizer'),
+      'Create a tech event "AI Lab" on 2026-12-20 at 10:00 at Central Lawn with 50 seats.',
+      asConnection(client, 'organizer'),
+      new MockProvider(),
+      ctx,
+    );
+    expect(out.steps.map((x) => x.tool)).toEqual(['create_event']);
+    expect(out.steps[0]!.args).toMatchObject({
+      title: 'AI Lab',
+      category: 'tech',
+      venue_id: 6,
+      starts_at: '2026-12-20T10:00:00+05:30',
+      capacity: 50,
+    });
+    const id = (out.steps[0]!.result.structuredContent as { event: { id: number } }).event.id;
+    expect(out.reply).toContain(`#${id}`);
+    const found = (await client.callTool({ name: 'search_events', arguments: { query: 'AI Lab' } })) as {
+      structuredContent: { events: Array<{ id: number }> };
+    };
+    expect(found.structuredContent.events.map((e) => e.id)).toContain(id);
+
+    // A missing field: only that one is asked for.
+    const missing = await runTurn(
+      newSession('organizer'),
+      'Create a tech event "AI Lab 2" on 2026-12-21 at 10:00 with 50 seats.',
+      asConnection(client, 'organizer'),
+      new MockProvider(),
+      ctx,
+    );
+    expect(missing.steps).toHaveLength(0);
+    expect(missing.reply).toMatch(/still need: venue\./i);
+    await client.close();
+  });
+
   it('create_event is not offered to students', async () => {
     const env = makeEnv();
     const client = await connect(env, 'student');

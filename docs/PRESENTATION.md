@@ -8,7 +8,7 @@
 | 2 | The problem | M1 | Scattered notices, double-booked venues, rained-out outdoor events, no capacity control |
 | 3 | Why MCP | M4 | One server works with any host (Claude, VS Code, ours). Tools, resources, prompts and UI are all standard. |
 | 4 | Architecture: host, client, server | M4 | Use the diagram from ARCHITECTURE.md. Point at the transports: stdio locally, HTTP when deployed. |
-| 5 | The server: 7 tools, 4 resources, 2 prompts | M1 | Mention conflict detection, the rain-penalized slot ranking, and SQLite transactions |
+| 5 | The server: 8 tools, 4 resources, 2 prompts | M1 | Mention conflict detection, the rain-penalized slot ranking, and SQLite transactions |
 | 6 | MCP Apps: `ui://` views | M2 | Three views; `_meta.ui.resourceUri`; a double-iframe sandbox; `callServerTool` from the Register button |
 | 7 | Security | M3 | API keys stored as hashes, 3-layer RBAC, authorize-before-validate, HTTP hardening, prompt-injection defenses |
 | 8 | LLM loop and inspector | M4 | Gemini or the mock; the inspector shows every JSON-RPC message |
@@ -22,7 +22,7 @@ http://127.0.0.1:5173 with the inspector open. Use the mock LLM unless a Gemini 
 
 | Time | Who | Click or type | Expected result | Say |
 |---|---|---|---|---|
-| 0:00 | M4 | Role: **student**, then click "Find tech events" | Chat reply plus the events board view; the inspector shows `tools/list` (3 tools) and `tools/call search_events` | "The student only sees 3 tools; the list is filtered server-side." |
+| 0:00 | M4 | Role: **student**, then click "Find tech events" | Chat reply plus the events board view; the inspector shows `tools/list` (5 tools) and `tools/call search_events` | "The student only sees 3 tools; the list is filtered server-side." |
 | 0:45 | M2 | Click **Register** on any card in the board | The card shows "Registered", and seats drop by one. The inspector shows a bridge `tools/call register_for_event`. | "This call came from inside the sandboxed view, through the host, with the student's key." |
 | 1:30 | M1 | Type "Tell me about event #13" | Cricket Tournament with its forecast (outdoor venue) | "Live Open-Meteo, cached and validated." |
 | 2:00 | M3 | Type "Show registration analytics" as the student | A polite refusal: the tool isn't available to the role | "Even if the model tried, the server returns FORBIDDEN." |
@@ -49,7 +49,7 @@ Host (host/)  ── LLM loop (agent.ts, MAX_STEPS=6) ── Gemini | Mock
 Server (server/src)
    createServer(deps, principal) → list filter middleware (POLICY)
    tool call: policy (before validation) → zod → run → audit → toToolError
-   tools: search_events, get_event_details, register_for_event, cancel_registration | create_event, suggest_best_slot, event_analytics
+   tools: search_events, get_event_details, register_for_event, cancel_registration, my_registrations | create_event, suggest_best_slot, event_analytics
    resources: campus://venues, campus://events/{id}, campus://policies/event-rules, campus://audit/recent (admin)
    prompts: plan_event, weekly_digest      ui://campuspulse/{events,schedule,dashboard}.html
    weather: Open-Meteo, 5s timeout, 1 retry, 10-min cache, zod, never throws

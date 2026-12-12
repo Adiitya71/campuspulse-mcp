@@ -46,6 +46,14 @@ function actions(): Action[] {
       icon: ic as IconName,
       run: () => void send(p),
     });
+  out.push({
+    id: 'p:mine',
+    group: 'Ask',
+    label: 'Show my registered events',
+    detail: 'Your upcoming registrations, with Cancel buttons',
+    icon: 'calendar-check',
+    run: () => void send('Show my registered events'),
+  });
   for (const c of COMMANDS.filter((c) => !c.roles || c.roles.includes(state.role)))
     out.push({
       id: `c:${c.name}`,

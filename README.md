@@ -5,7 +5,7 @@
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522-339933?logo=nodedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-server%20%2B%20apps-6E56CF)
-![Tests](https://img.shields.io/badge/tests-119%20passing-success)
+![Tests](https://img.shields.io/badge/tests-126%20passing-success)
 ![Lighthouse](https://img.shields.io/badge/Lighthouse-100-brightgreen?logo=lighthouse&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
@@ -37,7 +37,7 @@ web host) can use:
 It demonstrates the full MCP architecture:
 
 - Host, Client and Server.
-- 7 tools, 4 resources and 2 prompts.
+- 8 tools, 4 resources and 2 prompts.
 - 3 `ui://` UI resources rendered in a sandbox.
 - Two transports: stdio and Streamable HTTP.
 - API-key authentication and role-based access control.
@@ -138,10 +138,10 @@ Run things individually:
 | MCP server over Streamable HTTP | `npm run start:http` | `POST http://127.0.0.1:3001/mcp` with `Authorization: Bearer <key>`. `GET /healthz` is public. |
 | Host against the HTTP server | `MCP_TRANSPORT=http npm run start:host` | Start `npm run start:http` first. |
 | MCP Inspector | `npm run inspect -- organizer` | Also accepts `student` or `admin`. Downloads the Inspector with `npx` the first time. |
-| All automated tests | `npm test` | Unit, integration, security and UI-in-jsdom (119 tests). |
+| All automated tests | `npm test` | Unit, integration, security and UI-in-jsdom (126 tests). |
 | End-to-end smoke | `npm run smoke` | Runs the real servers over stdio and HTTP, plus the host with the mock LLM. |
 | Browser e2e | `npm run test:e2e` | Uses headless Chromium. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell` |
-| Host UI check | `npm run test:ui` | Chromium **and WebKit**, against the MCP server over HTTP (47 checks, including axe accessibility inside the sandboxed views and a CSP-issues check): tokens and fonts, ⌘K palette, role switch changes the tools, composer keys, **keyboard-only registration**, views render (never "could not render"), full screen, inspector tabs, theme persistence, all 23 users, phone layout, and the error states (MCP down, blocked script, sandbox headers). Fails on any navigation, console error or failed request. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit` |
+| Host UI check | `npm run test:ui` | Chromium **and WebKit**, against the MCP server over HTTP (49 checks, including axe accessibility inside the sandboxed views and a CSP-issues check): tokens and fonts, ⌘K palette, role switch changes the tools, composer keys, **keyboard-only registration**, views render (never "could not render"), full screen, inspector tabs, theme persistence, all 23 users, phone layout, and the error states (MCP down, blocked script, sandbox headers). Fails on any navigation, console error or failed request. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit` |
 | Screenshots | `npm run screenshots` | Chromium and WebKit × 1440×900, 1024×768, 390×844 × light and dark, plus extra scenes, into `docs/screenshots/` |
 | Lighthouse | `npm run test:lighthouse` | Needs the stack running (`npm run dev:all`) and Chrome. Fails below 95 in any category, desktop or mobile, light or dark |
 | Diagnose a running host | `npm run diagnose -- http://127.0.0.1:5173` | Prints every request, header, failure and console message in Chromium and WebKit |
@@ -158,9 +158,9 @@ makes real MCP calls: it only replaces the model's decision about which tool to 
 
 | Role | Name | What they see |
 |---|---|---|
-| student | Aarav Shah (id 4), plus 19 more | 4 tools: search, details, register, cancel |
-| organizer | Rohan Deshmukh (id 2) | All 7 tools. Analytics cover their own events only; sees attendees of their own events. |
-| admin | Dr. Meera Kulkarni (id 1) | All 7 tools, all analytics, all attendees, and the `campus://audit/recent` resource |
+| student | Aarav Shah (id 4), plus 19 more | 5 tools: search, details, register, cancel, my registrations |
+| organizer | Rohan Deshmukh (id 2) | All 8 tools. Analytics cover their own events only; sees attendees of their own events. |
+| admin | Dr. Meera Kulkarni (id 1) | All 8 tools, all analytics, all attendees, and the `campus://audit/recent` resource |
 
 The web host's user switcher lists all 23 seeded users, grouped by role. Each user gets their own MCP
 connection with their own API key on the host server; keys are never sent to the browser.

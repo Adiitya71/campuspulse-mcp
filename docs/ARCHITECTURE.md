@@ -29,7 +29,7 @@ flowchart TB
 
   subgraph Server["CampusPulse MCP server (server/src)"]
     Factory["createServer(deps, principal)<br/>role-filtered lists"]
-    Tools["7 tools"]
+    Tools["8 tools"]
     Res["4 resources + 3 ui:// resources"]
     Prompts["2 prompts"]
     Auth["API key → Principal → POLICY"]
@@ -92,7 +92,7 @@ sequenceDiagram
   B->>H: POST /api/chat
   H->>C: tools/list (cached per connection)
   C->>S: tools/list
-  S-->>C: 3 tools (list filtered for role=student)
+  S-->>C: 5 tools (list filtered for role=student)
   H->>L: prompt + tool declarations
   L-->>H: functionCall search_events{query:"garba"}
   H->>C: tools/call search_events

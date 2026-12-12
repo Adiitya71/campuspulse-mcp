@@ -90,6 +90,10 @@ const NAV: Record<string, () => void> = {
     setNav('events');
     void send('Show events this week');
   },
+  mine: () => {
+    setNav('mine');
+    void send('Show my registered events');
+  },
   analytics: () => {
     setNav('analytics');
     void send('Show registration analytics');

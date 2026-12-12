@@ -6,16 +6,16 @@ Owner: Member 4 (Host, LLM and Testing). Security tests are co-owned by Member 3
 
 | Command | What it runs | Last result (2026-12-11, Node 26.14, macOS) |
 |---|---|---|
-| `npm test` | All vitest suites: unit, integration, security, UI | **119/119 passed** |
-| `npm run test:unit` | Pure logic: weather client, scheduling, policy, keys, errors, host LLM loop, mock date phrases, mock cancel-by-name and create-event, palette matching | 50 passed |
-| `npm run test:integration` | Every tool, resource and prompt through a real MCP `Client` (in-memory transport), plus the three views in jsdom | 45 passed |
+| `npm test` | All vitest suites: unit, integration, security, UI | **126/126 passed** |
+| `npm run test:unit` | Pure logic: weather client, scheduling, policy, keys, errors, host LLM loop, mock date phrases, mock cancel-by-name and create-event, palette matching | 52 passed |
+| `npm run test:integration` | Every tool, resource and prompt through a real MCP `Client` (in-memory transport), plus the three views in jsdom | 50 passed |
 | `npm run test:security` | HTTP auth, RBAC, hardening, injection, secrets, no HSTS/upgrade on http | 24 passed |
 | `npm run smoke` | Starts the real host with the **mock LLM** over **stdio**, then again over **Streamable HTTP**, and runs a scripted conversation | **21/21 checks, SMOKE: PASS** |
 | `npm run test:e2e` | Headless Chromium (Playwright) over the **stdio** transport: real host page, double-iframe sandbox, Register clicked inside the view, bridge traffic, role switch, theme, analytics | **9/9 steps, E2E: PASS** |
-| `npm run test:ui` | Host UI in **Chromium and WebKit** against the MCP server over Streamable HTTP: plain http and gzip; tokens and Inter load; status pill; welcome (name + 4 cards); **⌘K palette by keyboard**; **role switch changes the tools** (pill count, palette, rail); composer keys and slash menu; **keyboard-only registration** (Tab/Enter, focus ring, toast, focus kept); **views render, never "could not render"** (board, detail, analytics); full screen + Esc; step rows and inspector tabs; theme persists; all 23 users; phone layout (bottom tabs, no sideways scroll, dock sheet); **axe (WCAG AA) inside the analytics view, light and dark**; **a failed tool call renders no view card**; **`get_event_details` opens "Event details"**; **chat: cancel by name, create an event, missing fields asked**; **palette "garba" matches only garba**; **settings theme control is one row (desktop and phone)**; no CSP issues in Chromium's audit; zero navigations, console errors or failed requests; MCP-down banner + Retry; boot banner; sandbox headers; framed from `http://localhost` | **47/47 checks (24 Chromium, 23 WebKit), UI CHECK: PASS** |
+| `npm run test:ui` | Host UI in **Chromium and WebKit** against the MCP server over Streamable HTTP: plain http and gzip; tokens and Inter load; status pill; welcome (name + 4 cards); **⌘K palette by keyboard**; **role switch changes the tools** (pill count, palette, rail); composer keys and slash menu; **keyboard-only registration** (Tab/Enter, focus ring, toast, focus kept); **views render, never "could not render"** (board, detail, analytics); full screen + Esc; step rows and inspector tabs; theme persists; all 23 users; phone layout (bottom tabs, no sideways scroll, dock sheet); **axe (WCAG AA) inside the analytics view, light and dark**; **a failed tool call renders no view card**; **`get_event_details` opens "Event details"**; **chat: cancel by name, create an event, missing fields asked**; **palette "garba" matches only garba**; **settings theme control is one row (desktop and phone)**; **flow: organizer creates an event from chat, a student finds it and registers, "My events" lists it, Cancel removes it, palette entry**; no CSP issues in Chromium's audit; zero navigations, console errors or failed requests; MCP-down banner + Retry; boot banner; sandbox headers; framed from `http://localhost` | **49/49 checks (25 Chromium, 24 WebKit), UI CHECK: PASS** |
 | `npm run test:lighthouse` | Lighthouse on the host page: desktop and mobile × light and dark; fails below 95 in performance, accessibility or best practices | 100 / 100 / 100 in all four runs (dark uses a profile seeded with the app's own theme setting) |
 | `npm run screenshots` | Chromium and WebKit × 1440×900, 1024×768, 390×844 × light and dark, plus welcome, palette, analytics and event-detail scenes → `docs/screenshots/` | 20 images |
-| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 119/119 |
+| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 126/126 |
 
 The full per-test listing from the last real run is in [TEST_RESULTS.md](TEST_RESULTS.md). Regenerate it before the demo.
 
@@ -31,7 +31,7 @@ All "actual" values come from real runs of the commands above.
 
 | # | Area | Test case | Input | Expected | Actual | Status |
 |---|---|---|---|---|---|---|
-| 1 | Protocol | Role-filtered `tools/list` | student vs organizer client | student: 4 tools; organizer: 7 | 4 / 7 | PASS |
+| 1 | Protocol | Role-filtered `tools/list` | student vs organizer client | student: 5 tools; organizer: 8 | 5 / 8 | PASS |
 | 2 | Protocol | Strict input schema | `tools/list` → `create_event.inputSchema` | `additionalProperties:false`, `title.maxLength:120`, `outputSchema` present | as expected | PASS |
 | 3 | Protocol | Resources and prompts filtered by role | student `resources/list`, `prompts/list` | no `campus://audit/recent`, no `plan_event` | as expected | PASS |
 | 4 | search_events | Upcoming events with weather | `{page_size:50}` | ≥40 events, all upcoming; outdoor events have `weather`; 1 API call (cache) | ≥40 events, `fetch.calls = 1` | PASS |
@@ -121,6 +121,8 @@ All of these were found by the tests above during development.
 | 31 | User report | Settings: the theme control wrapped onto two rows (the `<legend>` took a grid cell) | Legend and track separated; three equal columns that never wrap | `test:ui` (desktop and phone) |
 | 32 | User report | The palette matched "garba" against unrelated items (any letters in order) | Strict matcher in `fuzzy.ts`: each word must be a substring or the initials of consecutive words | `tests/unit/fuzzy.test.ts`, `test:ui` |
 | 33 | User report: "ui:// views time out, proxy on :5174 never answers when framed" | **Not reproducible on the current code**: `frame-ancestors` lists both host origins, no `X-Frame-Options`, CORP cross-origin; the board renders in about 1 s from 127.0.0.1 and localhost in Chromium and WebKit. Fixed earlier (bug 17); a third origin (LAN IP, `[::1]`) is refused by design | `test:ui` sandbox-header and framed-from-localhost checks |
+| 34 | Feature: my_registrations | Only the caller's own list; no way to ask for another user | user 4 vs user 5, plus a forged `user_id` | A never sees B's event; `user_id` rejected; empty state text; ended events skipped; all roles | as expected | PASS |
+| 35 | Mock create parser | Words in a title were read as other fields: "AI Lab" matched the Computer Lab venue | `Create a tech event "AI Lab" on 2026-12-20 at 10:00 at Central Lawn with 50 seats.` | Title stripped before venue, category and date are parsed | venue 6 (Central Lawn) | PASS |
 
 ## 4. MCP Inspector click-through (manual)
 
@@ -138,7 +140,7 @@ npm run inspect -- student      # to compare roles
 | Step | Click | Expected |
 |---|---|---|
 | 1 | Open the URL Inspector prints, then **Connect** | Status "Connected"; server `campuspulse 1.0.0`; the instructions text is shown |
-| 2 | **Tools → List Tools** | Organizer: 7 tools. Student: only `search_events`, `get_event_details`, `register_for_event`, `cancel_registration` |
+| 2 | **Tools → List Tools** | Organizer: 8 tools. Student: only `search_events`, `get_event_details`, `register_for_event`, `cancel_registration`, `my_registrations` |
 | 3 | Select `search_events`, set `category = tech`, **Run Tool** | Text "Found N event(s)…" plus `structuredContent.events[]` with `seats_left` |
 | 4 | Look at the `search_events` tool JSON | `_meta.ui.resourceUri = "ui://campuspulse/events.html"` |
 | 5 | `get_event_details` with an outdoor event id (Sports Ground / Central Lawn) | `weather.available: true` with a `summary` (or `false` with a reason if offline) |

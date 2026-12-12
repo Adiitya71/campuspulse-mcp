@@ -114,6 +114,7 @@ export const TOOL_PROMPTS: Record<string, string> = {
   get_event_details: 'Tell me about event #13',
   register_for_event: 'Register me for event #13',
   cancel_registration: 'Cancel my registration for event #13',
+  my_registrations: 'Show my registered events',
   create_event: 'Create "Design Jam" at the Seminar Hall A tomorrow 15:00-17:00, 40 seats',
   suggest_best_slot: 'Best slot for a 2h event at the Central Lawn',
   event_analytics: 'Show registration analytics',
@@ -122,6 +123,7 @@ export const TOOL_PROMPTS: Record<string, string> = {
 /** What the card calls itself: the events view doubles as the event detail, so name it after the tool. */
 export function viewTitle(uri: string, tool: string): string {
   if (tool === 'get_event_details') return 'Event details';
+  if (tool === 'my_registrations') return 'My events';
   return VIEW_TITLES[uri] ?? 'App view';
 }
 

@@ -22,12 +22,19 @@ describe('protocol surface', () => {
     const organizer = await open(env, 'organizer');
     const s = (await student.listTools()).tools.map((t) => t.name);
     const o = (await organizer.listTools()).tools.map((t) => t.name);
-    expect(s).toEqual(['search_events', 'get_event_details', 'register_for_event', 'cancel_registration']);
+    expect(s).toEqual([
+      'search_events',
+      'get_event_details',
+      'register_for_event',
+      'cancel_registration',
+      'my_registrations',
+    ]);
     expect(o).toEqual([
       'search_events',
       'get_event_details',
       'register_for_event',
       'cancel_registration',
+      'my_registrations',
       'create_event',
       'suggest_best_slot',
       'event_analytics',
@@ -614,5 +621,84 @@ describe('event_analytics', () => {
         .isError,
     ).toBe(true);
     expect((await c.callTool({ name: 'event_analytics', arguments: { foo: 1 } })).isError).toBe(true);
+  });
+});
+
+describe('my_registrations', () => {
+  const now = NOW.toISOString();
+  const call = async (c: Client, args: Record<string, unknown> = {}) =>
+    c.callTool({ name: 'my_registrations', arguments: args });
+  type Mine = {
+    scope: string;
+    total: number;
+    timezone: string;
+    events: Array<{
+      id: number;
+      registered_by_me: boolean;
+      starts_at: string;
+      ends_at: string;
+      seats_left: number;
+    }>;
+  };
+
+  it("returns the caller's own upcoming registrations, soonest first, with seats left", async () => {
+    const env = makeEnv();
+    const a = await open(env, 4);
+    const r = structured<Mine>(await call(a));
+    const truth = env.deps.repos.registeredEvents(4, now).map((e) => e.id);
+    expect(truth.length).toBeGreaterThan(0);
+    expect(r.scope).toBe('mine');
+    expect(r.total).toBe(truth.length);
+    expect(r.events.map((e) => e.id)).toEqual(truth);
+    expect(r.events.every((e) => e.registered_by_me && e.ends_at >= now)).toBe(true);
+    expect(r.events.map((e) => e.starts_at)).toEqual([...r.events.map((e) => e.starts_at)].sort());
+    expect(r.events[0]).toHaveProperty('seats_left');
+    expect(r.timezone).toBe(TZ);
+  });
+
+  it("user A cannot see user B's registrations (the user comes from the API key)", async () => {
+    const env = makeEnv();
+    const repos = env.deps.repos;
+    // An upcoming event only user 5 is registered for.
+    const only5 = findEvent(
+      env,
+      (e) => e.starts_at > now && !repos.isRegistered(e.id, 4) && !repos.isRegistered(e.id, 5),
+    );
+    repos.insertRegistration(only5.id, 5, now);
+    const a = await open(env, 4);
+    const b = await open(env, 5);
+    const ids = (r: unknown) => structured<Mine>(r).events.map((e) => e.id);
+    expect(ids(await call(b))).toContain(only5.id);
+    expect(ids(await call(a))).not.toContain(only5.id);
+    // There is no parameter to ask for someone else's list.
+    const forged = await call(a, { user_id: 5 });
+    expect(forged.isError).toBe(true);
+    expect(text(forged)).toMatch(/validation error|invalid/i);
+    const tool = (await a.listTools()).tools.find((t) => t.name === 'my_registrations')!;
+    expect(tool.inputSchema.properties ?? {}).toEqual({});
+  });
+
+  it('skips events that already ended, and says so when there are none', async () => {
+    const env = makeEnv();
+    const repos = env.deps.repos;
+    repos.db.prepare('DELETE FROM registrations WHERE user_id = ?').run(6);
+    const c = await open(env, 6);
+    const empty = await call(c);
+    expect(structured<Mine>(empty)).toMatchObject({ scope: 'mine', total: 0, events: [] });
+    expect(text(empty)).toMatch(/no registrations yet/i);
+
+    const past = repos.searchEvents({ to: now, limit: 50, offset: 0 }).rows.find((e) => e.ends_at < now)!;
+    repos.insertRegistration(past.id, 6, now);
+    expect(structured<Mine>(await call(c)).total).toBe(0); // registered, but over
+  });
+
+  it("is available to every role and always returns the caller's own list", async () => {
+    const env = makeEnv();
+    for (const role of ['student', 'organizer', 'admin'] as const) {
+      const c = await open(env, role);
+      const r = await call(c);
+      expect(r.isError).not.toBe(true);
+      expect(structured<Mine>(r).scope).toBe('mine');
+    }
   });
 });

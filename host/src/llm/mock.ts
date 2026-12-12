@@ -7,6 +7,7 @@ import type { FunctionCall, LlmProvider, LlmRequest, LlmResponse, Turn } from '.
  *   "tell me about event #12"             -> get_event_details
  *   "register me for #12" / "...for the garba night" -> (search_events) -> register_for_event
  *   "cancel my registration for the garba night"      -> search_events -> cancel_registration (yours only)
+ *   "my events" / "my registrations" / "what am I registered for" / "/mine" -> my_registrations
  *   "create an event Hack Night on 20 Dec at 6pm at the Central Lawn, tech, capacity 120"
  *                                         -> create_event (asks for whatever is missing first)
  *   "best slot for a 2h event at the Central Lawn"    -> suggest_best_slot
@@ -82,6 +83,16 @@ export class MockProvider implements LlmProvider {
         ? `\nYou're still registered for ${rest.map((e) => `#${e.id} ${e.title} (${e.local_time})`).join(', ')}. Say "cancel #${rest[0]!.id}" to cancel that one too.`
         : '';
       return { text: summarize(last!.name, sc, failed, last!.response) + note };
+    }
+
+    // ---- intent: my registered events ----
+    if (
+      /\b(my (registered )?events|my registrations|my bookings|registered (events|for)|what am i (registered|signed up) (for|to))\b|^\/mine\b/.test(
+        msg,
+      )
+    ) {
+      if (!results.length) return call('my_registrations', {});
+      return { text: summarize(last!.name, sc, failed, last!.response) };
     }
 
     // ---- intent: register ----
@@ -266,6 +277,24 @@ function summarize(
         : '';
       return `#${e.id} ${e.title} is on ${e.local_time} at ${e.venue.name}, ${e.seats_left} seats left.${w}`;
     }
+    case 'my_registrations': {
+      const ev =
+        (sc.events as Array<{
+          id: number;
+          title: string;
+          local_time: string;
+          venue: { name: string };
+          seats_left: number;
+        }>) ?? [];
+      if (!ev.length) return 'You have no registrations yet. Ask me to show events to find something.';
+      return (
+        `You are registered for ${ev.length} upcoming event(s):\n` +
+        ev.map((e) => `• #${e.id} ${e.title}: ${e.local_time}, ${e.venue.name}`).join('\n') +
+        '\nSay e.g. "cancel #' +
+        ev[0]!.id +
+        '" to cancel one.'
+      );
+    }
     case 'create_event': {
       const e = sc.event as {
         id: number;
@@ -342,13 +371,16 @@ function createDraft(history: Turn[], today: string, tz: string): Draft | undefi
   const all = texts.join('. ');
   const low = all.toLowerCase();
 
-  const fields: Draft['fields'] = { duration_minutes: durationFrom(low) };
-  fields.title = titleFrom(texts[0]!, all);
-  fields.category = CATEGORIES.find((c) => new RegExp(`\\b${c}\\b`).test(low));
-  fields.venue_id = venueFrom(low);
-  fields.date = dateFrom(low, today);
-  fields.time = timeFrom(low);
-  fields.capacity = capacityFrom(low);
+  const title = titleFrom(texts[0]!, all);
+  // Words in the title ("AI Lab", "Sports Quiz") must not be read as a venue, category or date.
+  const body = title ? low.split(title.toLowerCase()).join(' ') : low;
+  const fields: Draft['fields'] = { duration_minutes: durationFrom(body) };
+  fields.title = title;
+  fields.category = CATEGORIES.find((c) => new RegExp(`\\b${c}\\b`).test(body));
+  fields.venue_id = venueFrom(body);
+  fields.date = dateFrom(body, today);
+  fields.time = timeFrom(body);
+  fields.capacity = capacityFrom(body);
   // A bare answer to the last question: "120", or just a title.
   const reply = texts.length > 1 ? texts.at(-1)!.trim() : '';
   if (reply) {

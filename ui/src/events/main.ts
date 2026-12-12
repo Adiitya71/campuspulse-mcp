@@ -66,6 +66,7 @@ const st = {
   sort: 'soon',
   page: 1,
   data: null as Search | null,
+  mode: 'board' as 'board' | 'mine', // 'mine' = the personal list (my_registrations)
   now: Date.now(),
 };
 
@@ -106,9 +107,13 @@ const seatsText = (e: Ev) => (e.seats_left <= 0 ? 'Full' : `${e.seats_left} of $
 /** Register / cancel with an optimistic update; reverts on error. */
 async function act(e: Ev, cancel: boolean, redraw: () => void): Promise<void> {
   const prev = { left: e.seats_left, mine: e.registered_by_me };
-  e.registered_by_me = !cancel;
-  e.seats_left += cancel ? 1 : -1;
-  redraw();
+  // In "My events" a cancel removes the row: wait for the server, then reload the list (no optimistic flip).
+  const mineList = st.mode === 'mine' && cancel;
+  if (!mineList) {
+    e.registered_by_me = !cancel;
+    e.seats_left += cancel ? 1 : -1;
+    redraw();
+  }
   try {
     const r = await app.callServerTool({
       name: cancel ? 'cancel_registration' : 'register_for_event',
@@ -120,7 +125,7 @@ async function act(e: Ev, cancel: boolean, redraw: () => void): Promise<void> {
     const out = r.structuredContent as { status: string; seats_left: number };
     e.seats_left = out.seats_left;
     e.registered_by_me = !cancel;
-    redraw();
+    if (!mineList) redraw();
     toast(
       cancel
         ? out.status === 'cancelled'
@@ -131,10 +136,11 @@ async function act(e: Ev, cancel: boolean, redraw: () => void): Promise<void> {
           : 'You were already registered.',
       out.status === 'cancelled' || out.status === 'registered' ? 'ok' : 'info',
     );
+    if (mineList) void load('my_registrations', {}); // refresh the list
   } catch (x) {
     e.seats_left = prev.left;
     e.registered_by_me = prev.mine;
-    redraw();
+    if (!mineList) redraw();
     toast((x as Error).message || 'Could not reach the server.', 'err');
   }
 }
@@ -179,7 +185,9 @@ function show(r: CallToolResult): void {
   const sc = r.structuredContent as (Partial<Search & Detail> & { timezone?: string }) | undefined;
   if (sc?.timezone) TZ = sc.timezone;
   if (sc?.event) return detail(sc as Detail);
+  if (sc?.events && (sc as { scope?: string }).scope === 'mine') return mine(sc.events);
   if (sc?.events) {
+    st.mode = 'board';
     st.data = sc as Search;
     return board();
   }
@@ -329,6 +337,51 @@ function board(): void {
     }
   }
   draw();
+}
+
+// ---------------- my events ----------------
+function mine(events: Ev[]): void {
+  st.mode = 'mine';
+  const browseBtn = h('button', { class: 'btn primary', text: 'Browse events' });
+  browseBtn.addEventListener('click', () => {
+    st.mode = 'board';
+    skeleton(false);
+    void browse();
+  });
+  if (!events.length) {
+    root.replaceChildren(
+      h('div', { class: 'head' }, h('div', {}, h('h1', { text: 'My events' }))),
+      h(
+        'div',
+        { class: 'state', role: 'status' },
+        ico('cal', 22),
+        h('strong', { text: 'You have no registrations yet' }),
+        h('span', { text: 'Find something you like and register in one click.' }),
+        browseBtn,
+      ),
+    );
+    return;
+  }
+  const grid = h('div', { class: 'grid' });
+  for (const e of events) grid.append(card(e));
+  root.replaceChildren(
+    h(
+      'div',
+      { class: 'head' },
+      h(
+        'div',
+        {},
+        h('h1', { text: 'My events' }),
+        h('span', {
+          class: 'muted count',
+          role: 'status',
+          text: `${events.length} upcoming registration${events.length === 1 ? '' : 's'}`,
+        }),
+      ),
+      browseBtn,
+    ),
+    grid,
+  );
 }
 
 function card(e: Ev): HTMLElement {

@@ -32,6 +32,13 @@ export const COMMANDS: Command[] = [
     toPrompt: (r) => (r ? `Show ${/\bevents?\b/i.test(r) ? r : `${r} events`}` : 'Show upcoming events'),
   },
   {
+    name: 'mine',
+    args: '',
+    hint: 'Your registered events, with Cancel buttons',
+    icon: 'calendar-check',
+    toPrompt: () => 'Show my registered events',
+  },
+  {
     name: 'register',
     args: '<event # or name>',
     hint: 'Register for an event, e.g. /register 13',

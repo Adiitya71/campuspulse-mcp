@@ -287,3 +287,12 @@ two contrast failures, invalid ARIA, and an eval probe blocked by our CSP. The g
 own theme setting for dark runs, `test:ui` runs axe (WCAG AA) inside the views in both themes, and it
 asks Chromium for its CSP issues. Still not checked: a physical retina display, and Safari on macOS (WebKit
 under Playwright stands in for it).
+
+## D28. `my_registrations`: no parameters, one personal list
+
+"What am I registered for?" is its own tool and not a filter on `search_events`, because the safe shape is
+a tool that cannot be pointed at someone else: it has no arguments, so the user is always the principal
+behind the API key (tested with a forged `user_id`). It reuses the events view in a "my events" mode
+(`scope: "mine"` in the result), so there is no fourth view bundle. Cancelling there waits for the server
+and reloads the list instead of flipping optimistically, because the row must disappear. Known limit:
+host shortcuts (⌘K and the single keys) do not fire while keyboard focus is inside a view's iframe.

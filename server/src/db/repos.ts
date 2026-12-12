@@ -100,6 +100,14 @@ export class Repos {
       .all(...where.params, q.limit, q.offset) as EventView[];
     return { rows, total };
   }
+  /** Upcoming (not yet ended) events a user is registered for, soonest first. */
+  registeredEvents(userId: number, fromIso: string): EventView[] {
+    return this.db
+      .prepare(
+        `${EVENT_VIEW_SQL} WHERE e.id IN (SELECT event_id FROM registrations WHERE user_id = ?) AND e.ends_at >= ? ORDER BY e.starts_at, e.id`,
+      )
+      .all(userId, fromIso) as EventView[];
+  }
   /** Events at a venue that overlap the half-open interval [startsAt, endsAt). */
   findVenueConflicts(venueId: number, startsAt: string, endsAt: string): EventRow[] {
     return this.db
