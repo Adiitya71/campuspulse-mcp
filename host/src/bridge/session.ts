@@ -12,6 +12,16 @@ export interface AccountUser {
   email: string;
   role: 'student' | 'organizer' | 'admin';
 }
+/**
+ * The account API origin as seen from THIS page. On loopback the page may be opened as localhost or
+ * 127.0.0.1; the API must use the same name, or the SameSite=Strict cookie (different "site") is never sent.
+ */
+export function apiBase(authUrl: string): string {
+  const u = new URL(authUrl);
+  const loop = ['127.0.0.1', 'localhost'];
+  if (loop.includes(u.hostname) && loop.includes(location.hostname)) u.hostname = location.hostname;
+  return u.origin;
+}
 let timer: ReturnType<typeof setTimeout> | undefined;
 let base = '';
 
@@ -24,7 +34,7 @@ async function call<T>(
 }
 
 export async function silentRefresh(authUrl: string): Promise<AccountUser | null> {
-  base = authUrl;
+  base = apiBase(authUrl);
   const c = await call<{ csrf?: string }>('/auth/csrf');
   if (!c.ok || !c.data.csrf) return null;
   const r = await call<{ access_token: string; expires_in: number; user: AccountUser }>('/auth/refresh', {

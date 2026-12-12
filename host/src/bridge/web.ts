@@ -296,7 +296,17 @@ async function main(): Promise<void> {
   const demoChosen = state.cfg.demoMode && (flag === '1' || (state.cfg.demoDefault && flag !== '0'));
   if (state.cfg.authUrl && !demoChosen) {
     // Real login: the refresh cookie gives us an access token, or we go to the login page.
-    const me = await silentRefresh(state.cfg.authUrl);
+    let me: Awaited<ReturnType<typeof silentRefresh>>;
+    try {
+      me = await silentRefresh(state.cfg.authUrl);
+    } catch {
+      showConnError(
+        'Could not reach the account service',
+        `Nothing answered at ${state.cfg.authUrl}. Is the MCP server running (npm run dev:all)?`,
+        () => void main(),
+      );
+      return;
+    }
     if (!me) return void location.replace('/login');
     account = { id: me.id, name: me.name, role: me.role };
     document.body.dataset.auth = 'account';

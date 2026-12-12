@@ -10,7 +10,7 @@ import '../../../ui/src/styles/tokens.css';
 import '../styles/fonts.css';
 import '../styles/app.css';
 import { MIN_PASSWORD_LENGTH, passwordScore } from '../../../server/src/accounts/strength.js';
-import { silentRefresh } from '../bridge/session.js';
+import { apiBase, silentRefresh } from '../bridge/session.js';
 import { getToken, setToken } from '../bridge/token.js';
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -640,7 +640,7 @@ async function main() {
   const cfg = (await (await fetch('/api/config')).json()) as { authUrl: string | null; demoMode: boolean };
   if (!cfg.authUrl)
     return void card('Accounts unavailable', 'This host runs without an account API (MCP_TRANSPORT=stdio).');
-  AUTH = cfg.authUrl;
+  AUTH = apiBase(cfg.authUrl);
   demoMode = cfg.demoMode;
   setToken(undefined);
   const pages: Record<string, () => void | Promise<void>> = {

@@ -72,6 +72,14 @@ export async function startHost(
   opts: { quiet?: boolean } = {},
 ): Promise<HostApp> {
   const demo = demoModeOn(cfg);
+  // On loopback the page may be opened as localhost or 127.0.0.1; the account API must be reachable by the same name.
+  const authConnect = (() => {
+    const b = authOrigin(cfg);
+    if (!b) return [];
+    const u = new URL(b);
+    if (!['127.0.0.1', 'localhost'].includes(u.hostname)) return [b];
+    return ['127.0.0.1', 'localhost'].map((h) => `${u.protocol}//${h}:${u.port}`);
+  })();
   const authBase = authOrigin(cfg);
   // Seeded demo users (and their API keys) are only loaded in demo mode: a production host has none.
   const users = demo ? loadSeededUsers(path.resolve(cfg.CAMPUSPULSE_KEYS_FILE)) : [];
@@ -96,7 +104,7 @@ export async function startHost(
           scriptSrc: ["'self'", ...index.scriptHashes, ...authPage.scriptHashes],
           styleSrc: ["'self'", ...index.styleHashes, ...authPage.styleHashes],
           imgSrc: ["'self'", 'data:'],
-          connectSrc: ["'self'", ...(authBase ? [authBase] : [])],
+          connectSrc: ["'self'", ...authConnect],
           frameSrc: o.sandboxOrigins,
           frameAncestors: ["'none'"],
           formAction: ["'none'"],
