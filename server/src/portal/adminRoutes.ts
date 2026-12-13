@@ -5,6 +5,7 @@ import { CATEGORIES, ROLES } from '../db/types.js';
 import { ConflictError, NotFoundError, ValidationError } from '../lib/errors.js';
 import { sanitizeText } from '../lib/text.js';
 import { cancelUserRegistration } from '../tools/cancelRegistration.js';
+import { metrics } from '../lib/metrics.js';
 import { auditPage, dashboard, health } from './adminData.js';
 import {
   forceLogout,
@@ -43,6 +44,13 @@ export function adminRoutes(deps: AppDeps): Router {
   r.get(
     '/dashboard',
     route((_req, res) => void res.json(dashboard(deps))),
+  );
+  r.get(
+    '/metrics',
+    route((_req, res) => {
+      const m = metrics.snapshot();
+      res.json({ ...m, outbox: deps.notifier.outbox.stats(), live_connections: deps.bus.size });
+    }),
   );
   r.get(
     '/health',

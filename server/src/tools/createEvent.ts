@@ -7,7 +7,7 @@ import { UI_URIS } from '../resources/uiUris.js';
 import { RULES } from '../rules.js';
 import { registerTool } from './defineTool.js';
 import { presentEvent, UNTRUSTED_NOTE, eventLine } from './present.js';
-import { Category, EventOut, Id, IsoDateTime } from './schemas.js';
+import { Category, EventOut, Id, IdempotencyKey, IsoDateTime } from './schemas.js';
 
 const Input = z
   .object({
@@ -18,6 +18,7 @@ const Input = z
     starts_at: IsoDateTime.describe('Start, ISO 8601 with offset, e.g. 2026-12-20T16:00:00+05:30'),
     duration_minutes: z.int().min(RULES.minDurationMinutes).max(RULES.maxDurationMinutes),
     capacity: z.int().min(1).max(RULES.maxCapacity),
+    idempotency_key: IdempotencyKey,
   })
   .strict();
 
@@ -40,7 +41,7 @@ export function registerCreateEvent(server: McpServer, deps: AppDeps, principal:
     output: Output,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     uiResourceUri: UI_URIS.schedule,
-    async run(args, { deps, principal }) {
+    async run({ idempotency_key: _key, ...args }, { deps, principal }) {
       const tz = deps.config.campus.timezone;
       const created = await createEventCore(deps, principal.userId, args);
       const event = presentEvent(created, deps);

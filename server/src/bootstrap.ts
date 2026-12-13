@@ -4,6 +4,7 @@ import { loadConfig, type AppConfig } from './config.js';
 import type { AppDeps } from './context.js';
 import { openDatabase } from './db/connection.js';
 import { Repos } from './db/repos.js';
+import { LiveBus } from './services/bus.js';
 import { Notifier } from './portal/notifier.js';
 import { RoleRequests } from './portal/roleRequests.js';
 import { SettingsStore } from './portal/settings.js';
@@ -22,8 +23,9 @@ export function bootstrap(
   });
   const accounts = new AccountService(repos, config.auth, mail);
   const now = () => new Date();
-  const notifier = new Notifier(repos.db, accounts, now);
+  const bus = new LiveBus();
+  const notifier = new Notifier(repos.db, accounts, now, bus, config.campus.timezone);
   const roleRequests = new RoleRequests(repos.db, notifier, now);
   const settings = new SettingsStore(repos.db, now);
-  return { config, repos, weather, accounts, notifier, roleRequests, settings, now };
+  return { config, repos, weather, accounts, notifier, roleRequests, settings, bus, now };
 }

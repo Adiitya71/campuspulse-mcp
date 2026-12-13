@@ -145,7 +145,7 @@ export class Repos {
   eventsAtVenueBetween(venueId: number, from: string, to: string): EventRow[] {
     return this.findVenueConflicts(venueId, from, to);
   }
-  insertEvent(e: Omit<EventRow, 'id' | 'cancelled_at'>): number {
+  insertEvent(e: Omit<EventRow, 'id' | 'cancelled_at' | 'version'>): number {
     const r = this.db
       .prepare(
         `INSERT INTO events (title, description, category, venue_id, starts_at, ends_at, capacity, organizer_id, outdoor)

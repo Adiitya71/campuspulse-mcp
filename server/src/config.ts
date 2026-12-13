@@ -27,6 +27,8 @@ const EnvSchema = z.object({
   ALLOWED_HOSTS: csv('localhost,127.0.0.1'),
   CORS_ORIGINS: csv('http://localhost:5173,http://127.0.0.1:5173'),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(120),
+  /** Bearer token for GET /metrics. Unset: only requests from the machine itself may read it. */
+  METRICS_TOKEN: z.string().min(16).optional(),
   WEATHER_DISABLED: z
     .string()
     .default('0')
@@ -110,6 +112,7 @@ export type AppConfig = {
     allowedHosts: string[];
     corsOrigins: string[];
     rateLimitPerMinute: number;
+    metricsToken: string | undefined;
   };
   weather: { disabled: boolean; baseUrl: string };
   auth: AuthConfig;
@@ -129,6 +132,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       allowedHosts: e.ALLOWED_HOSTS,
       corsOrigins: e.CORS_ORIGINS,
       rateLimitPerMinute: e.RATE_LIMIT_PER_MINUTE,
+      metricsToken: e.METRICS_TOKEN || undefined,
     },
     weather: { disabled: e.WEATHER_DISABLED, baseUrl: e.OPEN_METEO_BASE_URL },
     auth: authConfig(e, databasePath),

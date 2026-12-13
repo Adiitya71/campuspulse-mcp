@@ -11,7 +11,11 @@ import '../styles/app.css';
 import '../styles/pages.css';
 import { ApiError, el, pageStatus, startSession } from './kit.js';
 import { attendeesPage, analyticsPage, editLoader, eventFormPage, hostedPage } from './portal/organizer.js';
-import { browsePage, myEventsPage, ticketsPage } from './portal/events.js';
+import { browsePage, myEventsPage } from './portal/events.js';
+import { checkinPage } from './portal/checkin.js';
+import { settingsPage } from './portal/settings.js';
+import { ticketsPage } from './portal/tickets.js';
+import { startLive } from './live.js';
 import { notificationsPage } from './portal/notifications.js';
 import { mountShell, type NavItem, type Route } from './shell.js';
 
@@ -23,6 +27,7 @@ const nav: NavItem[] = [
   { href: '/app/my-events', label: 'My events', icon: 'calendar-check' },
   { href: '/app/tickets', label: 'Tickets', icon: 'ticket' },
   { href: '/app/notifications', label: 'Notifications', icon: 'bell', badge: 'unread' },
+  { href: '/app/settings', label: 'Settings', icon: 'settings' },
   { href: '/app/organizer/events', label: 'Hosted events', icon: 'clipboard', roles: ['organizer', 'admin'] },
   {
     href: '/app/organizer/create',
@@ -40,6 +45,7 @@ const routes = (): Route[] => [
   { path: '/app/my-events', title: 'My events', render: () => myEventsPage() },
   { path: '/app/tickets', title: 'Tickets', render: () => ticketsPage() },
   { path: '/app/notifications', title: 'Notifications', render: (c) => notificationsPage(c.setUnread) },
+  { path: '/app/settings', title: 'Settings', render: () => settingsPage() },
   {
     path: '/app/organizer/events',
     title: 'Hosted events',
@@ -69,6 +75,13 @@ const routes = (): Route[] => [
     render: (c) => attendeesPage(c.params.id!, c.setTitle),
   },
   {
+    path: '/app/organizer/events/:id/check-in',
+    title: 'Check-in',
+    crumbs: ['Organizer', 'Hosted events'],
+    roles: [...org],
+    render: (c) => checkinPage(c.params.id!, c.setTitle),
+  },
+  {
     path: '/app/organizer/analytics',
     title: 'Analytics',
     crumbs: ['Organizer'],
@@ -81,6 +94,7 @@ async function main() {
   const me = await startSession();
   if (!me) return;
   mountShell({ kind: 'portal', brand: 'CampusPulse', me, nav, routes: routes(), home: '/app/browse', root });
+  startLive();
 }
 main().catch((e: unknown) => {
   root.replaceChildren(

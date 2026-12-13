@@ -98,8 +98,10 @@ describe('access control over HTTP', () => {
       'register_for_event',
       'cancel_registration',
       'my_registrations',
+      'join_waitlist',
+      'leave_waitlist',
     ]);
-    expect((await o.listTools()).tools).toHaveLength(10);
+    expect((await o.listTools()).tools).toHaveLength(13);
     await s.close();
     await o.close();
   });

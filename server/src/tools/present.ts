@@ -20,6 +20,7 @@ export function presentEvent(e: EventView, deps: AppDeps, weather?: WeatherInfo)
     seats_left: Math.max(0, e.capacity - e.registered),
     outdoor: e.outdoor === 1,
     organizer: { id: e.organizer_id, name: e.organizer_name },
+    version: e.version,
     ...(weather ? { weather } : {}),
   };
 }

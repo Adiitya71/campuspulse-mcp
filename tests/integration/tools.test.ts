@@ -28,6 +28,8 @@ describe('protocol surface', () => {
       'register_for_event',
       'cancel_registration',
       'my_registrations',
+      'join_waitlist',
+      'leave_waitlist',
     ]);
     expect(o).toEqual([
       'search_events',
@@ -35,9 +37,12 @@ describe('protocol surface', () => {
       'register_for_event',
       'cancel_registration',
       'my_registrations',
+      'join_waitlist',
+      'leave_waitlist',
       'create_event',
       'update_event',
       'cancel_event',
+      'check_in',
       'suggest_best_slot',
       'event_analytics',
     ]);

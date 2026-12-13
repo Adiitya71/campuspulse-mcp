@@ -6,6 +6,7 @@
 import { bootstrap } from './bootstrap.js';
 import { describeEmail } from './accounts/providers.js';
 import { createHttpApp } from './http/app.js';
+import { startJobs } from './services/jobs.js';
 import { logger } from './lib/logger.js';
 
 const deps = bootstrap();
@@ -18,6 +19,10 @@ const server = app.listen(port, host, () => {
     health: `http://${host}:${port}/healthz`,
   });
 });
-const shutdown = () => server.close(() => process.exit(0));
+const stopJobs = startJobs(deps);
+const shutdown = () => {
+  stopJobs();
+  server.close(() => process.exit(0));
+};
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

@@ -37,7 +37,7 @@ describe('injection safety', () => {
     ).map((r) => r.name);
     for (const t of ['users', 'venues', 'events', 'registrations', 'audit_log', 'accounts'])
       expect(names).toContain(t);
-    expect(names).toHaveLength(15); // 12 before M3, plus notifications, role_requests, settings
+    expect(names).toHaveLength(23); // 12 base + M3 (notifications, role_requests, settings) + M5 (waitlist, checkins, notification_prefs, outbox, idempotency, calendar_tokens, weather_alerts, + recommendations/privacy tables if any)
     await c.close();
   });
 

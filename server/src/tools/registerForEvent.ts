@@ -3,13 +3,15 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type { Principal } from '../auth/principal.js';
 import type { AppDeps } from '../context.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../lib/errors.js';
+import { publishSeats } from '../services/waitlist.js';
 import { registerTool } from './defineTool.js';
-import { Id } from './schemas.js';
+import { Id, IdempotencyKey } from './schemas.js';
 
 const Input = z
   .object({
     event_id: Id,
     user_id: Id.optional().describe('Defaults to the caller. Only admins may register someone else.'),
+    idempotency_key: IdempotencyKey,
   })
   .strict();
 
@@ -45,14 +47,18 @@ export function registerUserForEvent(deps: AppDeps, eventId: number, userId: num
       );
     }
     if (ev.registered >= ev.capacity) {
-      throw new ConflictError(`Event #${ev.id} is full (${ev.capacity}/${ev.capacity}).`, {
-        reason: 'EVENT_FULL',
-      });
+      throw new ConflictError(
+        `Event #${ev.id} is full (${ev.capacity}/${ev.capacity}). You can join the waitlist (join_waitlist) and will be registered automatically if a seat opens.`,
+        { reason: 'EVENT_FULL' },
+      );
     }
     repos.insertRegistration(ev.id, userId, deps.now().toISOString());
+    repos.db.prepare('DELETE FROM waitlist WHERE event_id = ? AND user_id = ?').run(ev.id, userId);
     return { status: 'registered', ...base, seats_left: ev.capacity - ev.registered - 1 };
   });
-  return tx.immediate();
+  const out = tx.immediate();
+  if (out.status === 'registered') publishSeats(deps, eventId);
+  return out;
 }
 
 /**

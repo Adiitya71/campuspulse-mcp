@@ -5,7 +5,7 @@ import type { AppDeps } from '../context.js';
 import { NotFoundError } from '../lib/errors.js';
 import { cancelEventCore } from '../portal/eventsService.js';
 import { registerTool } from './defineTool.js';
-import { Id } from './schemas.js';
+import { Id, IdempotencyKey } from './schemas.js';
 
 /**
  * cancel_event: cancels an event the caller organizes (admins: any) and notifies everyone registered.
@@ -17,6 +17,7 @@ const Input = z
   .object({
     event_id: Id,
     reason: z.string().trim().max(300).default('').describe('Shown to the people who registered'),
+    idempotency_key: IdempotencyKey,
     confirm: z.boolean().default(false).describe('Must be true to actually cancel. Ask the user first.'),
   })
   .strict();
@@ -47,7 +48,12 @@ export function registerCancelEvent(server: McpServer, deps: AppDeps, principal:
           structured: { status: 'confirmation_required' as const, ...base, notified: 0 },
         };
       }
-      const notified = await cancelEventCore(deps, { userId: principal.userId, role: principal.role }, event_id, reason);
+      const notified = await cancelEventCore(
+        deps,
+        { userId: principal.userId, role: principal.role },
+        event_id,
+        reason,
+      );
       return {
         text: `Event #${event_id} ${JSON.stringify(ev.title)} is cancelled. ${notified} registered people were notified.`,
         structured: { status: 'cancelled' as const, ...base, notified },

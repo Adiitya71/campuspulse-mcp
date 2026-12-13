@@ -14,7 +14,7 @@ export const LIMITS = {
   turnMs: 90_000,
   callsPerStep: 4,
   repeatedCall: 2,
-  resultChars: 40_000,
+  resultChars: 200_000,
 };
 
 /** A tool call made during a turn (shown in the chat and used to render UI resources). */

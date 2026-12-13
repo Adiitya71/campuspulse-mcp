@@ -27,8 +27,8 @@ export interface PortalEnv {
   userId(role: 'student' | 'organizer' | 'admin', nth?: number): number;
 }
 
-export async function portalEnv(): Promise<PortalEnv> {
-  const env = makeEnv();
+export async function portalEnv(opts: Parameters<typeof makeEnv>[0] = {}): Promise<PortalEnv> {
+  const env = makeEnv(opts);
   for (const k of env.keys)
     await env.deps.accounts.createVerified({ userId: k.id, email: k.email, password: PW });
   const app = createHttpApp(env.deps);

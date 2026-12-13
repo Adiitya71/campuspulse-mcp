@@ -12,6 +12,15 @@ interface Dash {
   recent_audit: Array<{ id: number; ts: string; user_name: string | null; action: string; outcome: string }>;
 }
 
+interface Ops {
+  requests: number;
+  errors5xx: number;
+  p95_ms: number | null;
+  tool_calls: number;
+  outbox: { pending: number; sent: number; dead: number };
+  live_connections: number;
+}
+
 export function dashboardPage(): Node {
   const host = el('div', 'stack');
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -27,7 +36,7 @@ export function dashboardPage(): Node {
     if (!host.isConnected && !first) return void clearInterval(timer);
     if (first) host.replaceChildren(skeleton(4));
     try {
-      const d = await get<Dash>('/api/admin/dashboard');
+      const [d, ops] = await Promise.all([get<Dash>('/api/admin/dashboard'), get<Ops>('/api/admin/metrics')]);
       const k = d.kpis;
       const recent = el('ul', 'audit-mini');
       for (const a of d.recent_audit)
@@ -50,6 +59,22 @@ export function dashboardPage(): Node {
           tile('Registrations', String(k.registrations), '/admin/registrations'),
           tile('Fill rate', `${k.fill_rate}%`),
           tile('Pending requests', String(k.pending_requests), '/admin/requests'),
+        ),
+        el(
+          'section',
+          'card',
+          el('h2', 'section-title', 'Operations (since the server started)'),
+          el(
+            'div',
+            'kpis',
+            tile('Requests', String(ops.requests)),
+            tile('Server errors (5xx)', String(ops.errors5xx)),
+            tile('Slowest 5%', ops.p95_ms == null ? '–' : `≤ ${ops.p95_ms} ms`),
+            tile('Tool calls', String(ops.tool_calls)),
+            tile('Outbox waiting', String(ops.outbox.pending), '/admin/health'),
+            tile('Outbox gave up', String(ops.outbox.dead), '/admin/health'),
+            tile('Live connections', String(ops.live_connections)),
+          ),
         ),
         el(
           'div',

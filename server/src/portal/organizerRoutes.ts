@@ -10,6 +10,7 @@ import { cancelEventCore, createEventCore, updateEventCore } from './eventsServi
 import { audit, callerOf, csv, idParam, parse, route, strict } from './http.js';
 import { requireRole } from './guards.js';
 import { eventCard } from './portalRoutes.js';
+import { checkIn, checkedInCount } from '../services/tickets.js';
 
 /**
  * Organizer and admin routes: create/edit/cancel events (shared logic in eventsService), best-slot
@@ -119,6 +120,42 @@ export function organizerRoutes(deps: AppDeps): Router {
       .all(id) as Array<{ id: number; name: string; email: string; created_at: string }>;
     return { ev, rows };
   };
+  // ---- check-in (scan the ticket QR, or enter the attendee by hand) ----
+  r.post(
+    '/events/:id/check-in',
+    route((req, res) => {
+      const c = callerOf(res);
+      const body = parse(
+        strict({ token: z.string().max(300).optional(), user_id: z.int().positive().optional() }),
+        req.body,
+      );
+      const out = checkIn(deps, c, {
+        ...(body.token ? { token: body.token } : { user_id: body.user_id }),
+        event_id: idParam(req),
+      });
+      audit(deps, res, 'api.check_in', { event_id: out.event_id, user_id: out.user_id });
+      res.json(out);
+    }),
+  );
+  r.get(
+    '/events/:id/check-in',
+    route((req, res) => {
+      const { ev, rows } = attendeesOf(idParam(req), callerOf(res));
+      const done = new Set(
+        (
+          deps.repos.db.prepare('SELECT user_id FROM checkins WHERE event_id = ?').all(ev.id) as Array<{
+            user_id: number;
+          }>
+        ).map((x) => x.user_id),
+      );
+      res.json({
+        event: { id: ev.id, title: ev.title, starts_at: ev.starts_at, ends_at: ev.ends_at },
+        checked_in: checkedInCount(deps, ev.id),
+        attendees: rows.map((a) => ({ id: a.id, name: a.name, checked_in: done.has(a.id) })),
+      });
+    }),
+  );
+
   r.get(
     '/events/:id/attendees',
     route((req, res) => {

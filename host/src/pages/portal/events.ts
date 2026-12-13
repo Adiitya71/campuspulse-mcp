@@ -3,6 +3,8 @@
  * Cancel buttons), My events (upcoming and past with Cancel), and Tickets. They use the same server code as
  * the register_for_event and cancel_registration tools, through /api/events and /api/me/registrations.
  */
+import { onLive } from '../live.js';
+import { showTicket } from './tickets.js';
 import {
   actionButton,
   attempt,
@@ -11,6 +13,7 @@ import {
   confirmDialog,
   debounce,
   del,
+  download,
   el,
   errorState,
   fmtDate,
@@ -23,6 +26,7 @@ import {
   post,
   qs,
   skeleton,
+  toast,
   tz,
   type Child,
 } from '../kit.js';
@@ -42,9 +46,47 @@ export interface EventCard {
   organizer: { id: number; name: string };
   cancelled: boolean;
   registered_by_me: boolean;
+  waitlist_size?: number;
+  my_waitlist_position?: number | null;
   weather?: { available: boolean; rain_probability?: number | null; summary?: string; reason?: string };
 }
 type Weather = EventCard['weather'];
+
+const seatsText = (e: Pick<EventCard, 'seats_left' | 'capacity' | 'waitlist_size'>) =>
+  e.seats_left === 0
+    ? `Full${e.waitlist_size ? ` · ${e.waitlist_size} waiting` : ''}`
+    : `${e.seats_left} of ${e.capacity} seats left`;
+
+/**
+ * Pages that show event cards register a reload function here; a live "waitlist" message for me (my place
+ * changed, or I got a seat) reloads whichever one is still on screen. Seat counts are patched in place.
+ */
+const refreshers = new Set<() => void>();
+export function refreshOnLive(root: HTMLElement, load: () => void): void {
+  const fn = () => (root.isConnected ? load() : refreshers.delete(fn));
+  refreshers.add(fn);
+}
+let liveHooked = false;
+function hookLive(): void {
+  if (liveHooked) return;
+  liveHooked = true;
+  onLive((m) => {
+    if (m.type === 'seats')
+      document.querySelectorAll<HTMLElement>(`[data-event-id="${m.event_id}"]`).forEach((card) => {
+        const t = card.querySelector('.seats-text');
+        if (t)
+          t.textContent = seatsText({
+            seats_left: m.seats_left,
+            capacity: Number(card.dataset.capacity ?? 0),
+            waitlist_size: m.waitlist,
+          });
+      });
+    if (m.type === 'waitlist') {
+      if (m.position === null) toast('A seat opened up. Check My events.', 'success');
+      [...refreshers].forEach((f) => f());
+    }
+  });
+}
 
 function weatherBadge(w: Weather): Child {
   if (!w) return null;
@@ -60,7 +102,7 @@ function weatherBadge(w: Weather): Child {
 export function eventCardEl(
   e: EventCard,
   onChange: () => void,
-  opts: { cancelLabel?: string } = {},
+  opts: { cancelLabel?: string; reasons?: string[] } = {},
 ): HTMLElement {
   const past = Date.parse(e.ends_at) < Date.now();
   const full = e.seats_left === 0;
@@ -70,6 +112,13 @@ export function eventCardEl(
     if (!past)
       actions.append(
         badge('You are registered', 'ok'),
+        actionButton('Ticket', () => showTicket(e), 'btn sm', 'ticket'),
+        actionButton(
+          'Calendar',
+          () => download(`/api/events/${e.id}/ics`, `event-${e.id}.ics`),
+          'btn sm',
+          'calendar',
+        ),
         actionButton(
           opts.cancelLabel ?? 'Cancel registration',
           async () => {
@@ -86,10 +135,33 @@ export function eventCardEl(
           'btn sm',
         ),
       );
+  } else if (!past && full && e.my_waitlist_position) {
+    actions.append(
+      badge(`Waitlist #${e.my_waitlist_position}`, 'warn'),
+      actionButton(
+        'Leave waitlist',
+        async () => {
+          if (await attempt(() => del(`/api/events/${e.id}/waitlist`), 'You left the waitlist.')) onChange();
+        },
+        'btn sm',
+      ),
+    );
+  } else if (!past && full) {
+    actions.append(
+      actionButton(
+        'Join waitlist',
+        async () => {
+          if (await attempt(() => post(`/api/events/${e.id}/waitlist`), `On the waitlist for ${e.title}.`))
+            onChange();
+        },
+        'btn sm primary',
+        'calendar-clock',
+      ),
+    );
   } else if (!past)
     actions.append(
       actionButton(
-        full ? 'Full' : 'Register',
+        'Register',
         async () => {
           if (await attempt(() => post(`/api/events/${e.id}/register`), `Registered for ${e.title}.`))
             onChange();
@@ -98,8 +170,6 @@ export function eventCardEl(
         'ticket',
       ),
     );
-  const btn = actions.querySelector('button.primary');
-  if (btn && full) (btn as HTMLButtonElement).disabled = true;
   const card = el(
     'article',
     'event-card',
@@ -122,13 +192,17 @@ export function eventCardEl(
       'p',
       'event-meta',
       icon('users', 14),
-      full ? 'Full' : `${e.seats_left} of ${e.capacity} seats left`,
+      Object.assign(el('span', 'seats-text'), { textContent: seatsText(e) }),
       ` · by ${e.organizer.name}`,
     ),
+    opts.reasons?.length ? el('ul', 'why', ...opts.reasons.slice(0, 3).map((r) => el('li', '', r))) : null,
     e.description ? el('p', 'event-desc', e.description) : null,
     actions,
   );
   card.setAttribute('aria-label', e.title);
+  card.dataset.eventId = String(e.id);
+  card.dataset.capacity = String(e.capacity);
+  hookLive();
   return card;
 }
 
@@ -144,6 +218,7 @@ export function browsePage(): Node {
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', 'Category');
   const list = el('div', 'event-grid');
+  const recs = el('section', 'recs');
   const pager = el('div', 'pager');
   const status = el('div');
 
@@ -160,7 +235,10 @@ export function browsePage(): Node {
   };
   chips.append(chip('', 'All'), ...CATEGORIES.map((c) => chip(c, c[0]!.toUpperCase() + c.slice(1))));
 
+  let seq = 0; // only the newest request may paint (an older, slower answer must not overwrite it)
   async function load(): Promise<void> {
+    const mine = ++seq;
+    recs.hidden = !!(q.value.trim() || category || date.value); // picks only on the unfiltered page
     status.replaceChildren(skeleton(3));
     list.replaceChildren();
     pager.replaceChildren();
@@ -168,6 +246,7 @@ export function browsePage(): Node {
       const r = await get(
         `/api/events${qs({ q: q.value.trim(), category, from: date.value, page, page_size: 9 })}`,
       );
+      if (mine !== seq) return;
       status.replaceChildren();
       if (!r.rows.length)
         return void status.append(
@@ -188,15 +267,21 @@ export function browsePage(): Node {
         next,
       );
     } catch (e) {
-      status.replaceChildren(errorState(e, () => void load()));
+      if (mine === seq) status.replaceChildren(errorState(e, () => void load()));
     }
   }
+  refreshOnLive(root, () => void load());
   q.addEventListener(
     'input',
     debounce(() => ((page = 1), void load())),
   );
   date.addEventListener('change', () => ((page = 1), void load()));
-  root.append(el('div', 'toolbar', q, date), chips, status, list, pager);
+  const reloadAll = () => {
+    void load();
+    void loadRecs(recs, reloadAll);
+  };
+  root.append(recs, el('div', 'toolbar', q, date), chips, status, list, pager);
+  void loadRecs(recs, reloadAll);
   void load();
   void tz;
   return root;
@@ -237,26 +322,24 @@ async function renderMyEvents(host: HTMLElement): Promise<void> {
 }
 export function myEventsPage(): Node {
   const host = el('div', 'stack');
+  refreshOnLive(host, () => void renderMyEvents(host));
   void renderMyEvents(host);
   return host;
 }
 
-/** Tickets: one row per upcoming registration with its ticket reference (QR codes arrive in milestone M5). */
-export async function ticketsPage(): Promise<Node> {
-  const r = await get<{ upcoming: EventCard[] }>('/api/me/registrations');
-  if (!r.upcoming.length)
-    return pageStatus('empty', 'No tickets yet', 'Register for an event and your ticket appears here.');
-  const grid = el('div', 'event-grid');
-  for (const e of r.upcoming)
-    grid.append(
-      el(
-        'article',
-        'event-card ticket',
-        el('h3', '', e.title),
-        el('p', 'event-meta', icon('calendar', 14), `${fmtDate(e.starts_at)} · ${fmtTime(e.starts_at)}`),
-        el('p', 'event-meta', icon('pin', 14), e.venue.name),
-        el('p', 'ticket-ref', `Ticket CP-${e.id}`),
-      ),
+/** "Recommended for you": a few picks, each with the reasons the server gives (never an unexplained list). */
+async function loadRecs(box: HTMLElement, onChange: () => void): Promise<void> {
+  try {
+    const r = await get<{ recommendations: Array<{ reasons: string[]; event: EventCard }> }>(
+      '/api/me/recommendations',
     );
-  return grid;
+    if (!r.recommendations.length) return;
+    const grid = el('div', 'event-grid');
+    for (const x of r.recommendations.slice(0, 3))
+      grid.append(eventCardEl(x.event, onChange, { reasons: x.reasons }));
+    box.replaceChildren(el('h2', 'section-title', 'Recommended for you'), grid);
+    hydrateIcons(box);
+  } catch {
+    /* recommendations are a bonus; the page works without them */
+  }
 }

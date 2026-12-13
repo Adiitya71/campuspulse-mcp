@@ -280,6 +280,22 @@ export class AccountService {
     }
   }
 
+  /**
+   * Delivers one queued message (outbox worker). Unlike `emailUser` this THROWS on a provider failure, so
+   * the queue can retry; a missing, suspended or deleted account is not an error (nothing to deliver to).
+   */
+  async deliver(
+    channel: 'email' | 'sms',
+    userId: number | null,
+    subject: string,
+    body: string,
+  ): Promise<void> {
+    const a = userId == null ? undefined : this.store.byUserId(userId);
+    if (!a || a.status !== 'active' || (a as { deleted_at?: string | null }).deleted_at) return;
+    if (channel === 'email') await this.mail.email.send({ to: a.email, subject, text: body });
+    else if (a.phone && a.phone_verified) await this.mail.sms.send({ to: a.phone, text: body.slice(0, 300) });
+  }
+
   async resendEmailCode(email: string): Promise<void> {
     const a = this.store.byEmail(normalizeEmail(email));
     if (a && !a.email_verified) await this.sendCode(a, 'verify_email');

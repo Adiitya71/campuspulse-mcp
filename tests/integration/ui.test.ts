@@ -130,13 +130,20 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     expect(scripts[0]!.textContent).not.toContain('__pwned=2');
     expect((view.dom.window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
 
-    // Full event: the action button is disabled and says "Full".
+    // Full event: the button offers the waitlist; clicking it calls join_waitlist and shows the place.
     const full = findEvent(env, (e) => e.registered >= e.capacity);
-    const fullBtn = view.doc.querySelector(
-      `article[data-event-id="${full.id}"] .actions button:last-child`,
-    ) as HTMLButtonElement;
-    expect(fullBtn.disabled).toBe(true);
-    expect(fullBtn.textContent).toBe('Full');
+    const fullBtn = () =>
+      view.doc.querySelector(
+        `article[data-event-id="${full.id}"] .actions button:last-child`,
+      ) as HTMLButtonElement;
+    expect(fullBtn().disabled).toBe(false);
+    expect(fullBtn().textContent).toBe('Join waitlist');
+    fullBtn().click();
+    await view.waitFor(() => /^Waitlist #\d+ ✓$/.test(fullBtn().textContent ?? ''));
+    const onList = env.deps.repos.db
+      .prepare('SELECT COUNT(*) n FROM waitlist WHERE event_id = ? AND user_id = ?')
+      .get(full.id, student.userId) as { n: number };
+    expect(onList.n).toBe(1);
 
     // Register from inside the view (optimistic): App.callServerTool -> AppBridge -> MCP client -> server.
     const open_ = findEvent(

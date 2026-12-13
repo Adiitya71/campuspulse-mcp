@@ -7,6 +7,7 @@ import { ValidationError } from '../lib/errors.js';
 import { sanitizeText } from '../lib/text.js';
 import { cancelUserRegistration } from '../tools/cancelRegistration.js';
 import { registerUserForEvent } from '../tools/registerForEvent.js';
+import { waitlistPosition, waitlistSize } from '../services/waitlist.js';
 import { audit, callerOf, idParam, pageBody, parse, pageQuery, route, strict } from './http.js';
 
 /**
@@ -24,7 +25,13 @@ const EventQuery = z.object({
 });
 
 /** The JSON shape the portal uses for one event (a superset of the tool output). */
-export async function eventCard(deps: AppDeps, e: EventView, mine: Set<number>, withWeather: boolean) {
+export async function eventCard(
+  deps: AppDeps,
+  e: EventView,
+  mine: Set<number>,
+  withWeather: boolean,
+  userId?: number,
+) {
   const weather =
     withWeather && e.outdoor === 1
       ? await deps.weather.forEvent(e.venue_lat, e.venue_lon, e.starts_at)
@@ -44,6 +51,9 @@ export async function eventCard(deps: AppDeps, e: EventView, mine: Set<number>, 
     organizer: { id: e.organizer_id, name: e.organizer_name },
     cancelled: !!e.cancelled_at,
     registered_by_me: mine.has(e.id),
+    version: e.version,
+    waitlist_size: waitlistSize(deps, e.id),
+    my_waitlist_position: userId ? waitlistPosition(deps, e.id, userId) : null,
     ...(weather ? { weather } : {}),
   };
 }
@@ -84,7 +94,7 @@ export function portalRoutes(deps: AppDeps): Router {
         offset: p.offset,
       });
       const mine = myEventIds(deps, callerOf(res).userId);
-      const cards = await Promise.all(rows.map((e) => eventCard(deps, e, mine, true)));
+      const cards = await Promise.all(rows.map((e) => eventCard(deps, e, mine, true, callerOf(res).userId)));
       res.json({ ...pageBody(cards, total, p.page, p.pageSize), timezone: deps.config.campus.timezone });
     }),
   );
@@ -93,7 +103,7 @@ export function portalRoutes(deps: AppDeps): Router {
     route(async (req, res) => {
       const e = deps.repos.getEvent(idParam(req));
       if (!e) return void res.status(404).json({ error: 'not_found', message: 'No such event.' });
-      res.json(await eventCard(deps, e, myEventIds(deps, callerOf(res).userId), true));
+      res.json(await eventCard(deps, e, myEventIds(deps, callerOf(res).userId), true, callerOf(res).userId));
     }),
   );
   r.get('/venues', (_req, res) => {
@@ -129,7 +139,7 @@ export function portalRoutes(deps: AppDeps): Router {
       const now = deps.now().toISOString();
       const all = deps.repos.userRegistrations(c.userId);
       const mine = new Set(all.map((e) => e.id));
-      const cards = await Promise.all(all.map((e) => eventCard(deps, e, mine, e.ends_at >= now)));
+      const cards = await Promise.all(all.map((e) => eventCard(deps, e, mine, e.ends_at >= now, c.userId)));
       res.json({
         upcoming: cards.filter((e) => e.ends_at >= now && !e.cancelled),
         past: cards.filter((e) => e.ends_at < now || e.cancelled).reverse(),

@@ -865,3 +865,91 @@ body:is(.pg-body, .landing) a.btn {
 body:is(.pg-body, .landing) a.btn.primary {
   color: var(--accent-fg);
 }
+
+/* ---- M5: waitlist, tickets, check-in, settings, recommendations ---- */
+body:is(.pg-body, .landing) .why {
+  margin: 0;
+  padding-left: var(--sp-4);
+  color: var(--text-2);
+  font-size: var(--fs-sm, 0.875rem);
+}
+body:is(.pg-body, .landing) .recs {
+  display: grid;
+  gap: var(--sp-3);
+}
+body:is(.pg-body, .landing) .qr-box {
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4);
+  background: #fff;
+  border-radius: var(--r-md, 12px);
+}
+body:is(.pg-body, .landing) .qr {
+  width: min(240px, 100%);
+  height: auto;
+}
+body:is(.pg-body, .landing) .ticket-code {
+  display: block;
+  overflow-wrap: anywhere;
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  margin: var(--sp-2) 0;
+}
+body:is(.pg-body, .landing) .scan-video {
+  width: 100%;
+  max-height: 320px;
+  border-radius: var(--r-md, 12px);
+  background: #000;
+}
+body:is(.pg-body, .landing) .scan-count {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+body:is(.pg-body, .landing) .scan-result {
+  margin: 0;
+  min-height: 1.5em;
+  font-weight: 600;
+}
+body:is(.pg-body, .landing) .scan-result.ok {
+  color: var(--success);
+}
+body:is(.pg-body, .landing) .scan-result.bad {
+  color: var(--danger);
+}
+body:is(.pg-body, .landing) .checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+body:is(.pg-body, .landing) .check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+body:is(.pg-body, .landing) .panel {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 12px);
+  background: var(--surface);
+}
+body:is(.pg-body, .landing) .panel .row {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: end;
+  flex-wrap: wrap;
+}
+body:is(.pg-body, .landing) .muted {
+  color: var(--text-2);
+  margin: 0;
+}
+body:is(.pg-body, .landing) .recs[hidden] {
+  display: none;
+}

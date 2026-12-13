@@ -1,4 +1,5 @@
 import { planManageEvent } from './mockEvents.js';
+import { planWaitlist } from './mockWaitlist.js';
 import type { FunctionCall, LlmProvider, LlmRequest, LlmResponse, Turn } from './types.js';
 
 /**
@@ -12,6 +13,7 @@ import type { FunctionCall, LlmProvider, LlmRequest, LlmResponse, Turn } from '.
  *   "create an event Hack Night on 20 Dec at 6pm at the Central Lawn, tech, capacity 120"
  *                                         -> create_event (asks for whatever is missing first)
  *   "change event #12 capacity to 80" / "cancel event #12" (then "yes")  -> update_event / cancel_event (see mockEvents.ts)
+ *   "join the waitlist for #12" / "leave the waitlist for #12" / "check in user 7 to event 12"  (see mockWaitlist.ts)
  *   "best slot for a 2h event at the Central Lawn"    -> suggest_best_slot
  *   "show registration analytics"         -> event_analytics
  * After tool results arrive it writes a short summary from the structured data.
@@ -51,6 +53,18 @@ export class MockProvider implements LlmProvider {
       if (draft.missing.length) return { text: askForMissing(draft) };
       return call('create_event', draft.args);
     }
+
+    // ---- intents: waitlist and check-in (before event cancel, which also reacts to "cancel") ----
+    const queued = planWaitlist({
+      msg,
+      eventId,
+      history: req.history,
+      results,
+      has,
+      call,
+      tz: req.context.tz ?? 'Asia/Kolkata',
+    });
+    if (queued) return queued;
 
     // ---- intents: edit or cancel an event (organizer / admin) ----
     const managed = planManageEvent({

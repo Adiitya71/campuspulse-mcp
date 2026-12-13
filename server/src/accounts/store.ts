@@ -22,6 +22,7 @@ export interface AccountRow {
   totp_enabled: 0 | 1;
   created_at: string;
   updated_at: string;
+  deleted_at: string | null;
 }
 export interface OtpRow {
   id: number;

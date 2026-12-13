@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import cors from 'cors';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
@@ -15,6 +15,8 @@ import type { AppDeps } from '../context.js';
 import { createServer, SERVER_INFO } from '../createServer.js';
 import { AuthError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
+import { metrics } from '../lib/metrics.js';
+import { buildIcs, myCalendarEvents, userForFeedToken } from '../services/calendar.js';
 
 export const BODY_LIMIT = '64kb';
 
@@ -52,13 +54,71 @@ export function createHttpApp(deps: AppDeps): Express {
     }
   });
   app.use(requestId);
+  metrics.gauge(
+    'campuspulse_outbox_pending',
+    'Email/SMS waiting in the outbox',
+    () => deps.notifier.outbox.stats().pending,
+  );
+  metrics.gauge(
+    'campuspulse_outbox_dead',
+    'Email/SMS the outbox gave up on',
+    () => deps.notifier.outbox.stats().dead,
+  );
+  metrics.gauge('campuspulse_live_connections', 'Open live-update (SSE) connections', () => deps.bus.size);
+  metrics.gauge('campuspulse_process_uptime_seconds', 'Process uptime', () => Math.round(process.uptime()));
+  // Request log + metrics for every request: route PATTERN (never the raw path, which can hold a secret
+  // calendar token), status, duration and the request id. No bodies, no headers, no personal data.
+  app.use((req, res, next) => {
+    const t0 = process.hrtime.bigint();
+    res.on('finish', () => {
+      const secs = Number(process.hrtime.bigint() - t0) / 1e9;
+      const route = req.route?.path ? `${req.baseUrl}${String(req.route.path)}` : 'unmatched';
+      metrics.inc('http_requests_total', 'HTTP requests', {
+        method: req.method,
+        route,
+        status: String(res.statusCode),
+      });
+      metrics.observe('http_request_duration_seconds', 'HTTP request latency', secs, { route });
+      if (!/^\/(healthz|readyz|metrics)/.test(req.path))
+        logger.info('http', {
+          requestId: res.locals.requestId,
+          method: req.method,
+          route,
+          status: res.statusCode,
+          ms: Math.round(secs * 1000),
+        });
+    });
+    next();
+  });
+  // Readiness: the database answers AND the outbox is not dead-ended. (Liveness is /healthz.)
+  app.get('/readyz', (_req, res) => {
+    try {
+      deps.repos.db.prepare('SELECT 1').get();
+      const o = deps.notifier.outbox.stats();
+      res.status(o.dead > 100 ? 503 : 200).json({ status: o.dead > 100 ? 'degraded' : 'ready', outbox: o });
+    } catch {
+      res.status(503).json({ status: 'unavailable' });
+    }
+  });
+  // Prometheus scrape endpoint. With METRICS_TOKEN set it needs `Authorization: Bearer <token>`; without it,
+  // only the machine itself (loopback) may read it. Metrics hold counts and route names, nothing personal.
+  app.get('/metrics', (req, res) => {
+    const want = http.metricsToken;
+    const got = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '';
+    const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
+    const ok = want
+      ? got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want))
+      : loopback;
+    if (!ok) return void res.status(401).type('text/plain').send('unauthorized\n');
+    res.type('text/plain; version=0.0.4').send(metrics.render());
+  });
   app.use(hostHeaderValidation(http.allowedHosts)); // DNS-rebinding protection (SDK helper)
   const originHosts = http.corsOrigins.map((o) => new URL(o).hostname);
   app.use(originValidation(originHosts)); // SDK helper; requests without Origin (non-browser) pass
   app.use(
     cors({
       origin: http.corsOrigins,
-      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       credentials: true, // the refresh cookie travels on /auth/refresh (same site, different port)
       allowedHeaders: [
         'X-CSRF-Token',
@@ -74,6 +134,23 @@ export function createHttpApp(deps: AppDeps): Express {
     }),
   );
   app.use(express.json({ limit: BODY_LIMIT }));
+  // Calendar feed: no login (calendar apps cannot sign in); the secret token in the URL is the credential.
+  app.get(
+    '/calendar/:token.ics',
+    rateLimit({
+      windowMs: 60_000,
+      limit: 30,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+      keyGenerator: (req) => ipKeyGenerator(req.ip ?? '0.0.0.0'),
+    }),
+    (req, res) => {
+      const userId = userForFeedToken(deps, String(req.params.token));
+      if (!userId) return void res.status(404).type('text/plain').send('not found\n');
+      res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=300' });
+      res.send(buildIcs(deps, myCalendarEvents(deps, userId), 'My CampusPulse events'));
+    },
+  );
   app.use('/auth', createAuthRouter(deps));
   app.use('/api', createApiRouter(deps));
 

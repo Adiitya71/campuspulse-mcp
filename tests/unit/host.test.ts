@@ -356,16 +356,16 @@ describe('agent loop with the mock provider (real MCP server in memory)', () => 
   it('caps what is fed back to the model but keeps the shape', () => {
     const big = {
       isError: false,
-      content: [{ type: 'text' as const, text: 'x'.repeat(20_000) }],
+      content: [{ type: 'text' as const, text: 'x'.repeat(100_000) }],
       structuredContent: {
-        events: Array.from({ length: 200 }, (_, i) => ({ id: i, t: 'y'.repeat(100) })),
-        total: 200,
+        events: Array.from({ length: 2000 }, (_, i) => ({ id: i, t: 'y'.repeat(100) })),
+        total: 2000,
       },
     };
     const out = forModel(big);
     expect(JSON.stringify(out).length).toBeLessThanOrEqual(LIMITS.resultChars);
     expect(out.truncated).toBe(true);
-    expect((out.structuredContent as { total: number }).total).toBe(200);
+    expect((out.structuredContent as { total: number }).total).toBe(2000);
   });
 
   it('system prompt carries the role and the untrusted-data rule', async () => {
@@ -474,5 +474,61 @@ describe('GeminiProvider with an injected fake client', () => {
     const b = await g.generate(req);
     expect(b.text).toBe('Here you go');
     expect(JSON.stringify(seen[0])).toContain('functionDeclarations');
+  });
+});
+
+describe('chat: waitlist and check-in (mock provider)', () => {
+  it('"join the waitlist for #N" calls join_waitlist and answers with the place in line', async () => {
+    const env = makeEnv();
+    const full = env.deps.repos
+      .searchEvents({ from: env.deps.now().toISOString(), limit: 500, offset: 0 })
+      .rows.find((e) => e.registered >= e.capacity)!;
+    const sid = env.keys.find((k) => k.role === 'student' && !env.deps.repos.isRegistered(full.id, k.id))!.id;
+    const client = await connect(env, sid);
+    const out = await runTurn(
+      newSession('student'),
+      `put me on the waitlist for #${full.id}`,
+      asConnection(client, 'student'),
+      new MockProvider(),
+      ctx,
+    );
+    expect(out.steps.map((s) => s.tool)).toEqual(['join_waitlist']);
+    expect(out.reply).toMatch(/number 1 of 1 on the waitlist/);
+    const leave = await runTurn(
+      newSession('student'),
+      `leave the waitlist for #${full.id}`,
+      asConnection(client, 'student'),
+      new MockProvider(),
+      ctx,
+    );
+    expect(leave.steps.map((s) => s.tool)).toEqual(['leave_waitlist']);
+    expect(leave.reply).toMatch(/left the waitlist/);
+    await client.close();
+  });
+
+  it('a student asking to check someone in is told the tool is not available; an organizer is asked for the details', async () => {
+    const env = makeEnv();
+    const s = await connect(env, 'student');
+    const no = await runTurn(
+      newSession('student'),
+      'check in user 7 to event 3',
+      asConnection(s, 'student'),
+      new MockProvider(),
+      ctx,
+    );
+    expect(no.steps).toHaveLength(0);
+    expect(no.reply).toMatch(/not available to your role/);
+    const o = await connect(env, 'organizer');
+    const ask = await runTurn(
+      newSession('organizer'),
+      'check in somebody',
+      asConnection(o, 'organizer'),
+      new MockProvider(),
+      ctx,
+    );
+    expect(ask.steps).toHaveLength(0);
+    expect(ask.reply).toMatch(/check in user 7 to event 12/);
+    await s.close();
+    await o.close();
   });
 });

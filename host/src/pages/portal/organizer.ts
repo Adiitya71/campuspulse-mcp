@@ -80,6 +80,7 @@ export function hostedPage(): Node {
           box.append(link(`/app/organizer/events/${e.id}/attendees`, 'Attendees'));
           if (!e.cancelled && Date.parse(e.ends_at) >= Date.now()) {
             box.append(
+              link(`/app/organizer/events/${e.id}/check-in`, 'Check-in'),
               link(`/app/organizer/events/${e.id}/edit`, 'Edit'),
               actionButton(
                 'Cancel event',

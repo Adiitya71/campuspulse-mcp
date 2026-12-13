@@ -121,10 +121,14 @@ async function run(type: BrowserType, idx: number): Promise<void> {
         await p.click('.chip:text("All")');
         await p.waitForSelector('.event-card');
         // register for the first event with a free seat that this student has not joined
-        const card = p.locator('.event-card:has(button.primary:not([disabled]))').first();
+        const card = p
+          .locator('.toolbar ~ .event-grid .event-card:has(button.primary:has-text("Register"))')
+          .first();
         const name = (await card.locator('h3').textContent())!;
         await card.locator('button.primary').click();
-        await p.waitForSelector(`.event-card:has(h3:text-is("${name}")):has-text("You are registered")`);
+        await p.waitForSelector(
+          `.toolbar ~ .event-grid .event-card:has(h3:text-is("${name}")):has-text("You are registered")`,
+        );
         await p.click('a.side-link:has-text("My events")');
         await p.waitForSelector(`.event-card:has(h3:text-is("${name}"))`);
         await p
@@ -132,6 +136,68 @@ async function run(type: BrowserType, idx: number): Promise<void> {
           .click();
         await confirm(p, 'Cancel registration');
         await p.waitForSelector('.toast-success');
+      },
+    );
+
+    await check(
+      'student: waitlist on a full event, a ticket with a QR code, and notification settings that stick',
+      async () => {
+        // Make one upcoming event full (capacity = its registrations) that this student has not joined.
+        const pick = db
+          .prepare(
+            `SELECT e.id, e.title FROM events e WHERE e.cancelled_at IS NULL AND e.starts_at > ? AND
+               (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id) > 0 AND
+               e.id NOT IN (SELECT event_id FROM registrations WHERE user_id = ?) ORDER BY e.starts_at DESC LIMIT 1`,
+          )
+          .get(new Date().toISOString(), student.id) as { id: number; title: string } | undefined;
+        if (!pick) throw new Error('the seed has no event with registrations');
+        db.prepare(
+          'UPDATE events SET capacity = (SELECT COUNT(*) FROM registrations WHERE event_id = events.id) WHERE id = ?',
+        ).run(pick.id);
+        const full = pick;
+        await p.goto(`${base}/app/browse`);
+        await p.fill('input[aria-label="Search events"]', full.title);
+        const card = p.locator(`.event-card[data-event-id="${full.id}"]`);
+        await card.waitFor();
+        await card.locator('button:has-text("Join waitlist")').click();
+        await card
+          .locator('text=Waitlist #')
+          .waitFor({ timeout: 10_000 })
+          .catch(async () => {
+            await p.fill('input[aria-label="Search events"]', full.title); // reloads the list
+            await card.locator('text=Waitlist #').waitFor();
+          });
+        await card.locator('button:has-text("Leave waitlist")').click();
+        await card.locator('button:has-text("Join waitlist")').waitFor();
+
+        // ticket: register for an open event, then Tickets -> Show ticket draws an SVG QR code
+        await p.goto(`${base}/app/browse`);
+        const open = p
+          .locator('.toolbar ~ .event-grid .event-card:has(button.primary:has-text("Register"))')
+          .first();
+        const name = (await open.locator('h3').textContent())!;
+        await open.locator('button.primary').click();
+        await p.waitForSelector(
+          `.toolbar ~ .event-grid .event-card:has(h3:text-is("${name}")):has-text("You are registered")`,
+        );
+        await p.click('a.side-link:has-text("Tickets")');
+        await p.locator(`.ticket:has(h3:text-is("${name}")) button:has-text("Show ticket")`).click();
+        await p.waitForSelector('dialog[open] svg.qr');
+        const code = await p.textContent('dialog[open] .ticket-code');
+        if (!/^v1\./.test(code ?? '')) throw new Error('no signed ticket code');
+        await p.click('dialog[open] button:has-text("Close")');
+        await p.locator(`.ticket:has(h3:text-is("${name}")) button:has-text("Add to calendar")`).waitFor();
+
+        // settings: switch SMS on and save; it is still on after a reload
+        await p.click('a.side-link:has-text("Settings")');
+        await p.waitForSelector('text=Quiet hours from');
+        await p.locator('label.check:has-text("SMS") input').check();
+        await p.click('button:has-text("Save")');
+        await p.waitForSelector('.toast-success:has-text("Preferences saved")');
+        await p.reload();
+        await p.waitForSelector('text=Quiet hours from');
+        if (!(await p.locator('label.check:has-text("SMS") input').isChecked()))
+          throw new Error('SMS preference was not kept');
       },
     );
 
@@ -194,6 +260,12 @@ async function run(type: BrowserType, idx: number): Promise<void> {
         await p.fill('#f-cap', '10');
         await p.click('button[type=submit]:has-text("Create event")');
         await p.waitForSelector('.clash:not([hidden])');
+        // the check-in screen for the event just created
+        await p.click('a.side-link:has-text("Hosted events")');
+        await p.fill('input[aria-label="Search your events"]', title);
+        await p.locator(`tr:has(td:has-text("${title}")) a:has-text("Check-in")`).first().click();
+        await p.waitForSelector('text=0 of 0 checked in');
+        await p.waitForSelector('button:has-text("Scan with camera")');
       },
     );
     await logout(p);
@@ -204,7 +276,7 @@ async function run(type: BrowserType, idx: number): Promise<void> {
       async () => {
         secret = await login(p, admin);
         await p.waitForSelector('.kpi');
-        if ((await p.locator('.kpi').count()) !== 5) throw new Error('expected 5 KPI tiles');
+        if ((await p.locator('.kpi').count()) !== 12) throw new Error('expected 5 KPI + 7 operations tiles');
         await p.waitForSelector('svg.chart');
         if (!(await p.locator('.role-badge, .pg-role').filter({ hasText: 'ADMIN' }).count()))
           throw new Error('no ADMIN badge');

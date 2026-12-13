@@ -4,6 +4,7 @@ import type { AppDeps } from '../context.js';
 import { adminRoutes } from './adminRoutes.js';
 import { bearer } from './guards.js';
 import { sendError } from './http.js';
+import { liveRoutes } from './liveRoutes.js';
 import { organizerRoutes } from './organizerRoutes.js';
 import { portalRoutes } from './portalRoutes.js';
 
@@ -31,6 +32,7 @@ export function createApiRouter(deps: AppDeps): Router {
   r.use(bearer(deps));
   r.use('/admin', adminRoutes(deps));
   r.use(portalRoutes(deps));
+  r.use(liveRoutes(deps));
   r.use(organizerRoutes(deps));
   r.use((_req, res) => sendError(res, 404, 'not_found', 'No such API route.'));
   return r;

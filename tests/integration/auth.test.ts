@@ -463,7 +463,7 @@ describe('MCP endpoint accepts account access tokens', () => {
     );
     return c;
   }
-  it('gives a signed-up student the 5 student tools; forged and revoked tokens get 401', async () => {
+  it('gives a signed-up student the 7 student tools; forged and revoked tokens get 401', async () => {
     await verified();
     const l = await login();
     const server = await new Promise<import('node:http').Server>((r) => {
@@ -475,6 +475,8 @@ describe('MCP endpoint accepts account access tokens', () => {
       expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual([
         'cancel_registration',
         'get_event_details',
+        'join_waitlist',
+        'leave_waitlist',
         'my_registrations',
         'register_for_event',
         'search_events',

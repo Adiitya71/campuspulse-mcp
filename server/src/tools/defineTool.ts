@@ -11,9 +11,19 @@ import type * as z from 'zod/v4';
 import { canUseTool, type ToolName } from '../auth/policy.js';
 import type { Principal } from '../auth/principal.js';
 import type { AppDeps } from '../context.js';
+import { createHash } from 'node:crypto';
 import { writeAudit } from '../lib/audit.js';
-import { AppError, ForbiddenError, toToolError } from '../lib/errors.js';
+import { AppError, ConflictError, ForbiddenError, toToolError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
+import { metrics } from '../lib/metrics.js';
+
+/** Hash of the call's arguments without the key itself (same key + same arguments = same request). */
+function hashArgs(args: unknown): string {
+  const { idempotency_key: _k, ...rest } = args as Record<string, unknown>;
+  return createHash('sha256')
+    .update(JSON.stringify(rest, Object.keys(rest).sort()))
+    .digest('hex');
+}
 
 /** Per-call context handed to every tool implementation. */
 export interface ToolContext {
@@ -104,18 +114,55 @@ export function registerTool<I extends z.ZodObject, O extends z.ZodObject>(
       if (!canUseTool(principal.role, def.name)) {
         throw new ForbiddenError(`Your role (${principal.role}) cannot use ${def.name}.`);
       }
+      // Idempotency: a repeated call with the same key replays the first result instead of acting twice.
+      const idemKey = (args as { idempotency_key?: string }).idempotency_key;
+      const argsHash = idemKey ? hashArgs(args) : '';
+      if (idemKey) {
+        const prev = deps.repos.db
+          .prepare(
+            'SELECT args_hash, result_json FROM idempotency WHERE user_id = ? AND tool = ? AND key = ?',
+          )
+          .get(principal.userId, def.name, idemKey) as { args_hash: string; result_json: string } | undefined;
+        if (prev) {
+          if (prev.args_hash !== argsHash)
+            throw new ConflictError('That idempotency_key was already used with different arguments.', {
+              reason: 'IDEMPOTENCY_KEY_REUSED',
+            });
+          audit(args, 'ok:replayed', requestId);
+          return JSON.parse(prev.result_json) as CallToolResult;
+        }
+      }
       const out = await def.run(args, { deps, principal, requestId });
       audit(args, 'ok', requestId);
+      metrics.inc('mcp_tool_calls_total', 'MCP tool calls', { tool: def.name, outcome: 'ok' });
+      const result: CallToolResult = {
+        content: [{ type: 'text', text: out.text }],
+        structuredContent: out.structured,
+      };
+      if (idemKey)
+        deps.repos.db
+          .prepare(
+            'INSERT OR IGNORE INTO idempotency (user_id, tool, key, args_hash, result_json, created_at) VALUES (?,?,?,?,?,?)',
+          )
+          .run(
+            principal.userId,
+            def.name,
+            idemKey,
+            argsHash,
+            JSON.stringify(result),
+            deps.now().toISOString(),
+          );
       logger.info('tool ok', {
         requestId,
         tool: def.name,
         userId: principal.userId,
         ms: Date.now() - started,
       });
-      return { content: [{ type: 'text', text: out.text }], structuredContent: out.structured };
+      return result;
     } catch (err) {
       const code = err instanceof AppError ? err.code : 'INTERNAL';
       audit(args, `error:${code}`, requestId);
+      metrics.inc('mcp_tool_calls_total', 'MCP tool calls', { tool: def.name, outcome: code });
       logger.info('tool error', { requestId, tool: def.name, userId: principal.userId, code });
       return toToolError(err, requestId);
     }

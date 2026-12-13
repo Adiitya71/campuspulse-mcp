@@ -3,13 +3,15 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type { Principal } from '../auth/principal.js';
 import type { AppDeps } from '../context.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../lib/errors.js';
+import { promoteWaitlist, publishSeats } from '../services/waitlist.js';
 import { registerTool } from './defineTool.js';
-import { Id } from './schemas.js';
+import { Id, IdempotencyKey } from './schemas.js';
 
 const Input = z
   .object({
     event_id: Id.describe('Event id, e.g. from search_events'),
     user_id: Id.optional().describe('Admins only: cancel for another user'),
+    idempotency_key: IdempotencyKey,
   })
   .strict();
 const Output = z.object({
@@ -18,6 +20,7 @@ const Output = z.object({
   event_title: z.string(),
   user_id: z.number(),
   seats_left: z.number(),
+  promoted: z.number().optional().describe('Students moved up from the waitlist into the freed seat.'),
 });
 
 export type CancellationOutcome = z.infer<typeof Output>;
@@ -42,9 +45,17 @@ export function cancelUserRegistration(deps: AppDeps, eventId: number, userId: n
       );
     }
     repos.deleteRegistration(ev.id, userId);
-    return { status: 'cancelled', ...base, seats_left: ev.capacity - ev.registered + 1 };
+    const promoted = promoteWaitlist(deps, ev.id).length;
+    return {
+      status: 'cancelled',
+      ...base,
+      seats_left: ev.capacity - ev.registered + 1 - promoted,
+      ...(promoted ? { promoted } : {}),
+    };
   });
-  return tx.immediate();
+  const out = tx.immediate();
+  if (out.status === 'cancelled') publishSeats(deps, eventId);
+  return out;
 }
 
 /**

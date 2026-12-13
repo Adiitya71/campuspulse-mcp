@@ -152,13 +152,42 @@ function focusAction(scope: HTMLElement): void {
 
 function actionButton(e: Ev, redraw: () => void, open = true): HTMLButtonElement {
   const mine = !!e.registered_by_me;
+  const full = !mine && e.seats_left <= 0;
+  if (full && open) return waitlistButton(e);
   const b = h('button', {
     class: `btn ${mine ? 'done' : 'primary'}`,
-    text: mine ? 'Registered ✓' : e.seats_left <= 0 ? 'Full' : 'Register',
-    disabled: !mine && (e.seats_left <= 0 || !open),
+    text: mine ? 'Registered ✓' : full ? 'Full' : 'Register',
+    disabled: !mine && (full || !open),
     'aria-label': mine ? `Registered for ${e.title}` : `Register for ${e.title}`,
   });
   if (!mine) b.addEventListener('click', () => void act(e, false, redraw));
+  return b;
+}
+
+/** A full event offers the waitlist: the server registers the first person in line when a seat opens. */
+function waitlistButton(e: Ev): HTMLButtonElement {
+  const b = h('button', {
+    class: 'btn primary',
+    text: 'Join waitlist',
+    'aria-label': `Join the waitlist for ${e.title}`,
+  });
+  b.addEventListener('click', () => {
+    b.disabled = true;
+    void (async () => {
+      try {
+        const r = await app.callServerTool({ name: 'join_waitlist', arguments: { event_id: e.id } });
+        const err = toolError(r);
+        if (err) throw new Error(err.message);
+        const out = r.structuredContent as { position: number | null; size: number };
+        b.textContent = `Waitlist #${out.position ?? '?'} ✓`;
+        b.className = 'btn done';
+        toast(`You are number ${out.position} of ${out.size} on the waitlist.`, 'ok');
+      } catch (x) {
+        b.disabled = false;
+        toast(x instanceof Error ? x.message : String(x), 'err');
+      }
+    })();
+  });
   return b;
 }
 function cancelButton(e: Ev, redraw: () => void): HTMLButtonElement {

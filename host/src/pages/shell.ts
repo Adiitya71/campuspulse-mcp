@@ -5,6 +5,7 @@
  * swap the main area without reloading, so the in-memory access token survives navigation. Every page gets
  * a title, breadcrumbs, a focused heading for screen readers, and a loading or error state.
  */
+import { onLive } from './live.js';
 import type { IconName } from '../bridge/icons.js';
 import { initTheme, setThemePref } from '../bridge/theme.js';
 import { logout } from '../bridge/session.js';
@@ -138,6 +139,10 @@ export function mountShell(o: {
     unreadBadge.setAttribute('aria-label', `${n} unread`);
   };
   setUnread(me.unread);
+  // The live stream keeps the bell badge current (only the portal opens it).
+  onLive((e) => {
+    if (e.type === 'notification' || e.type === 'hello') setUnread(e.unread);
+  });
 
   const routes = o.routes.map((r) => ({ r, ...compile(r.path) }));
   let seq = 0;

@@ -1,3 +1,4 @@
+import { promoteWaitlist, publishSeats } from '../services/waitlist.js';
 import type { AppDeps } from '../context.js';
 import type { Category, EventRow, EventView, Role } from '../db/types.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../lib/errors.js';
@@ -149,6 +150,13 @@ export async function createEventCore(
   return deps.repos.getEvent(result.id)!;
 }
 
+function staleVersion(ev: EventView): ConflictError {
+  return new ConflictError(
+    `Event #${ev.id} was changed by someone else (now version ${ev.version}). Reload it and apply your edit again.`,
+    { reason: 'STALE_VERSION', current_version: ev.version },
+  );
+}
+
 function ownEvent(deps: AppDeps, actor: Actor, id: number): EventView {
   const ev = deps.repos.getEvent(id);
   if (!ev) throw new NotFoundError(`Event #${id} does not exist.`);
@@ -168,8 +176,10 @@ export async function updateEventCore(
   actor: Actor,
   id: number,
   patch: Partial<EventInput>,
+  expectedVersion?: number,
 ): Promise<EventView> {
   const ev = ownEvent(deps, actor, id);
+  if (expectedVersion !== undefined && expectedVersion !== ev.version) throw staleVersion(ev);
   if (ev.cancelled_at) throw new ConflictError(`Event #${id} was cancelled and cannot be edited.`);
   if (ev.ends_at <= deps.now().toISOString()) throw new ValidationError('Past events cannot be edited.');
   const tz = deps.config.campus.timezone;
@@ -192,12 +202,12 @@ export async function updateEventCore(
   const description = patch.description !== undefined ? sanitizeText(patch.description) : ev.description;
 
   const outcome = deps.repos.db
-    .transaction((): { clashes: EventRow[] } | { ok: true } => {
+    .transaction((): { clashes: EventRow[] } | { ok: true } | { stale: true } => {
       const clashes = deps.repos.findVenueConflicts(venue.id, startsAt, endsAt).filter((c) => c.id !== id);
       if (clashes.length) return { clashes };
-      deps.repos.db
+      const changed = deps.repos.db
         .prepare(
-          `UPDATE events SET title=?, description=?, category=?, venue_id=?, starts_at=?, ends_at=?, capacity=?, outdoor=? WHERE id=?`,
+          `UPDATE events SET title=?, description=?, category=?, venue_id=?, starts_at=?, ends_at=?, capacity=?, outdoor=?, version=version+1 WHERE id=? AND version=?`,
         )
         .run(
           title,
@@ -209,10 +219,15 @@ export async function updateEventCore(
           capacity,
           venue.indoor ? 0 : 1,
           id,
+          ev.version,
         );
+      if (changed.changes === 0) return { stale: true };
+      if (capacity > ev.capacity) promoteWaitlist(deps, id); // new seats go to the people waiting
       return { ok: true };
     })
     .immediate();
+  if ('stale' in outcome) throw staleVersion(deps.repos.getEvent(id) ?? ev);
+  publishSeats(deps, id);
   if ('clashes' in outcome)
     throw await clashError(deps, venue, outcome.clashes, { title, startsAt, endsAt, capacity, duration });
   const after = deps.repos.getEvent(id)!;
@@ -237,8 +252,23 @@ export async function cancelEventCore(
   const ev = ownEvent(deps, actor, id);
   if (ev.cancelled_at) throw new ConflictError(`Event #${id} is already cancelled.`);
   if (ev.ends_at <= deps.now().toISOString()) throw new ValidationError('Past events cannot be cancelled.');
-  deps.repos.db.prepare('UPDATE events SET cancelled_at = ? WHERE id = ?').run(deps.now().toISOString(), id);
+  deps.repos.db
+    .prepare('UPDATE events SET cancelled_at = ?, version = version + 1 WHERE id = ?')
+    .run(deps.now().toISOString(), id);
   const who = deps.repos.attendees(id);
+  const waiting = deps.repos.db.prepare('SELECT user_id FROM waitlist WHERE event_id = ?').all(id) as Array<{
+    user_id: number;
+  }>;
+  deps.repos.db.prepare('DELETE FROM waitlist WHERE event_id = ?').run(id);
+  for (const w of waiting)
+    await deps.notifier.notify(w.user_id, {
+      kind: 'event_cancelled',
+      title: `Event cancelled: ${ev.title}`,
+      body: 'You were on the waitlist; the organizer cancelled this event.',
+      link: '/app/events',
+      email: true,
+    });
+  publishSeats(deps, id);
   await tellRegistrants(
     deps,
     ev,

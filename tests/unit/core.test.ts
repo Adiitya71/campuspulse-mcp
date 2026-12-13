@@ -30,6 +30,8 @@ describe('policy table', () => {
       'register_for_event',
       'cancel_registration',
       'my_registrations',
+      'join_waitlist',
+      'leave_waitlist',
     ]);
     expect(canUseTool('student', 'create_event')).toBe(false);
     expect(canUseTool('organizer', 'create_event')).toBe(true);

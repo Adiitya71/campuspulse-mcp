@@ -642,7 +642,7 @@ async function run(type: BrowserType): Promise<void> {
         if (info.mode !== 'account' || info.name !== 'E2E Student' || info.picker)
           throw new Error(`not in account mode: ${JSON.stringify(info)}`);
         if (/eyJ|cpr_/.test(info.storage + info.cookie)) throw new Error('a token is readable by scripts');
-        if ((await toolCount(p)) !== 5) throw new Error('a new student should have 5 tools');
+        if ((await toolCount(p)) !== 7) throw new Error('a new student should have 7 tools');
         await ask(p, 'show my registered events');
         const f = await anyViewFrame(p, '.state');
         if (!/no registrations yet/i.test((await f.textContent('.state')) ?? ''))
@@ -682,7 +682,7 @@ async function run(type: BrowserType): Promise<void> {
         await p.waitForSelector('.pg-admin .pg-main', { timeout: 20_000 }); // admins land on the console
         await p.goto(`${host.hostUrl}/app/chat`);
         await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
-        if ((await toolCount(p)) !== 10) throw new Error('admin should have 10 tools');
+        if ((await toolCount(p)) !== 13) throw new Error('admin should have 13 tools');
         await p.click('#logout');
         await p.waitForURL('**/login');
         await p.fill('#email', admin.email);

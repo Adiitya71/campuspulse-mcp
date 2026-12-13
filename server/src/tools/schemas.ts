@@ -71,6 +71,20 @@ export const EventOut = z.object({
   seats_left: z.number(),
   outdoor: z.boolean(),
   organizer: z.object({ id: z.number(), name: z.string() }),
+  /** Optimistic-lock counter; pass it back as expected_version when editing. */
+  version: z.number().optional(),
   weather: WeatherOut.optional(),
 });
 export type EventOutT = z.infer<typeof EventOut>;
+
+/**
+ * Optional on every write tool: send the same key again (a retry after a timeout, a double click) and the
+ * original result is returned instead of the action running twice. Keys are per user and per tool.
+ */
+export const IdempotencyKey = z
+  .string()
+  .min(8)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/, 'letters, digits, - and _ only')
+  .optional()
+  .describe('Optional retry key (8-64 chars). Repeating a call with the same key returns the first result.');
