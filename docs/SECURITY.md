@@ -203,3 +203,36 @@ in memory only, refresh token httpOnly), account enumeration (identical answers)
 (`role` is rejected; `role_request` only records a request), IDOR on devices (queries are scoped to the caller),
 JWT `alg: none` and wrong-purpose tokens (HS256 only, `typ` checked).
 
+
+## Portal and admin console (v2 / M3)
+
+Two interfaces share one API (`/api/*`, [`server/src/portal/`](../server/src/portal/)). Hiding a menu item is only
+convenience; **every** call is checked again on the server.
+
+| Control | Where | What it guarantees |
+| --- | --- | --- |
+| Bearer access token on every `/api` call | [`guards.ts`](../server/src/portal/guards.ts) `bearer` | signature, expiry, live session family and active account are re-checked; the role is read from the database, never from the token body |
+| `requireRole('organizer','admin')` | `guards.ts` | students get 403 on create/edit/cancel event, attendees, analytics (also re-checked inside `eventsService.ts`) |
+| `requireAdmin` = role admin **and** a session that completed 2FA | `guards.ts` | every `/api/admin/*` route; any other caller gets 403 and an `admin_access_denied` audit row (path, role, 2FA flag) |
+| Last-admin and self protection | [`adminUsers.ts`](../server/src/portal/adminUsers.ts) | an admin cannot suspend or demote themselves, nor the last active admin |
+| Suspension | `accounts.status` (M1) | a suspended user cannot log in or refresh, and live access tokens stop working immediately; suspend also revokes all sessions |
+| One pending organizer request per user | partial unique index in `002_portal.sql` | cannot be bypassed by racing requests |
+| Owner-scoped reads | `portalRoutes.ts` | no route accepts a user id; notifications and registrations always use the caller's id (IDOR is impossible by construction, covered by tests) |
+| CSRF | bearer header + Origin allow-list | admin POSTs need an `Authorization` header that a cross-site form cannot set; cookies are never accepted on `/api`; a foreign `Origin` is refused by `originValidation` |
+| Input validation | zod `.strict()` schemas | unknown fields rejected; page size capped at 100; sort columns from whitelists; all SQL parameterised |
+| PII masking | [`http.ts`](../server/src/portal/http.ts) `maskPii` | emails and +91 numbers are masked in the audit viewer and CSV |
+| CSV export | `csvCell` | cells starting with `= + - @` are prefixed with `'` (spreadsheet formula injection) |
+| Request ids | `requestId` middleware | every response has `X-Request-Id`; error bodies and the 403 page show it so a report can be matched to a log line |
+| Audit | `audit()` in every mutating route | `admin.user.suspend`, `admin.role_request.approve`, `admin.settings.update`, `api.create_event`, ... |
+
+### Admin threat table
+
+| Threat | Mitigation | Residual risk |
+| --- | --- | --- |
+| Student calls `/api/admin/*` by hand | `requireAdmin` returns 403 and audits it | none for the data; the audit log may grow (rate limit applies) |
+| Stolen admin password | 2FA is mandatory for admins (TOTP), step-up on every login | a stolen password **and** phone |
+| Stolen access token (15 min) | short life, session family revoked on logout/force-logout/suspension | up to 15 min of use if copied from memory |
+| Admin locks everyone out | last-admin protection, no self-demotion | direct database access |
+| Role escalation through sign-up | `role_request` is only a request; the sign-up schema rejects `role` | none |
+| Organizer reads another organizer's attendees | ownership check in route and service | admins can read all (by design, audited) |
+| Malicious text in titles shown to others | text is rendered with `textContent` only (no `innerHTML` anywhere in the pages) | none |

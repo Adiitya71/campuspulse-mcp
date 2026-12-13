@@ -56,7 +56,7 @@ async function viewFrame(p: Page, selector: string): Promise<Frame> {
 }
 
 try {
-  await page.goto(host.hostUrl);
+  await page.goto(`${host.hostUrl}/app/chat`);
   await step('host page loads with role switcher and inspector', async () => {
     await page.waitForSelector('#role option', { state: 'attached' });
     await page.waitForSelector('#meta[data-state="ok"]');

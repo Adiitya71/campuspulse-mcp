@@ -90,6 +90,10 @@ export async function startHost(
   const o = hostOrigins(cfg);
   const index = loadPage('index.html', ['styles.css', 'app.js']);
   const authPage = loadPage('auth.html', ['styles.css', 'auth.js']);
+  const landing = loadPage('landing.html', ['styles.css', 'landing.js']);
+  const portal = loadPage('portal.html', ['styles.css', 'portal.js']);
+  const adminPage = loadPage('admin.html', ['styles.css', 'admin.js']);
+  const pages = [index, authPage, landing, portal, adminPage];
   const mcpTarget = cfg.MCP_TRANSPORT === 'http' ? cfg.MCP_URL : 'a local stdio server process';
 
   // ---------------- main app ----------------
@@ -101,8 +105,8 @@ export async function startHost(
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", ...index.scriptHashes, ...authPage.scriptHashes],
-          styleSrc: ["'self'", ...index.styleHashes, ...authPage.styleHashes],
+          scriptSrc: ["'self'", ...pages.flatMap((p) => p.scriptHashes)],
+          styleSrc: ["'self'", ...pages.flatMap((p) => p.styleHashes)],
           imgSrc: ["'self'", 'data:'],
           connectSrc: ["'self'", ...authConnect],
           frameSrc: o.sandboxOrigins,
@@ -128,9 +132,14 @@ export async function startHost(
     res.set('Cache-Control', 'no-store');
     next();
   });
-  let indexGz: Buffer | undefined;
-  // The page is never cached; versioned assets can be.
-  app.get(['/', '/index.html'], (_req, res) => {
+  const send = (page: { html: string }) => (_req: Request, res: Response) => {
+    res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).send(page.html);
+  };
+  // Route map. "/" is the public landing page; the original chat UI now lives at /app/chat; the portal
+  // (/app/*) and the admin console (/admin/*) are single-page apps that check the session in the browser
+  // and again on the server for every API call (an admin page for a non-admin ends in a 403 screen).
+  app.get('/', send(landing));
+  app.get(['/app/chat', '/index.html'], (_req, res) => {
     res.set({
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -139,6 +148,9 @@ export async function startHost(
     if (acceptsGzip(_req)) res.set('Content-Encoding', 'gzip').end((indexGz ??= gzipSync(index.html)));
     else res.send(index.html);
   });
+  let indexGz: Buffer | undefined;
+  app.get(['/app', '/app/*splat'], send(portal));
+  app.get(['/admin', '/admin/*splat'], send(adminPage));
   // Account pages: one small page, routed in the browser (sign up, log in, verify, reset, profile).
   app.get(
     ['/login', '/signup', '/verify-email', '/verify-phone', '/forgot', '/reset', '/profile'],

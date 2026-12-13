@@ -55,7 +55,7 @@ async function open(type: BrowserType, w: number, h: number, theme: string, role
       /* sandboxed frames have no storage */
     }
   }, theme);
-  await page.goto(host.hostUrl, { waitUntil: 'load' });
+  await page.goto(`${host.hostUrl}/app/chat`, { waitUntil: 'load' });
   await page.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
   if (role !== 'student') {
     const u = users.find((x) => x.role === role)!;

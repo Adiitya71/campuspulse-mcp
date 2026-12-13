@@ -10,6 +10,9 @@ import { AccountService } from '../server/src/accounts/service.js';
 import type { EmailProvider, SmsProvider } from '../server/src/accounts/providers.js';
 import type { Principal } from '../server/src/auth/principal.js';
 import { addDays, localDate } from '../server/src/lib/time.js';
+import { Notifier } from '../server/src/portal/notifier.js';
+import { RoleRequests } from '../server/src/portal/roleRequests.js';
+import { SettingsStore } from '../server/src/portal/settings.js';
 import { WeatherService } from '../server/src/services/weather.js';
 
 process.env.LOG_SILENT = '1';
@@ -116,7 +119,11 @@ export function makeEnv(
     { email: outbox, sms: outbox },
     () => new Date(clock.t),
   );
-  const deps: AppDeps = { config, repos, weather, accounts, now: () => new Date(clock.t) };
+  const nowFn = () => new Date(clock.t);
+  const notifier = new Notifier(repos.db, accounts, nowFn);
+  const roleRequests = new RoleRequests(repos.db, notifier, nowFn);
+  const settings = new SettingsStore(repos.db, nowFn);
+  const deps: AppDeps = { config, repos, weather, accounts, notifier, roleRequests, settings, now: nowFn };
   return {
     clock,
     outbox,

@@ -179,3 +179,49 @@ host/src/styles/                  fonts.css (self-hosted Inter + JetBrains Mono)
   (Requests / Bridge / Notifications). Under 768px the rail becomes bottom tabs and the dock a bottom sheet.
 - **Bundles.** The host is one ES module (about 67 kB gzipped) plus one stylesheet; each view is a single
   HTML file under 60 kB gzipped (`scripts/build-ui.ts` fails the build otherwise).
+
+## Route map (v2 / M3)
+
+```mermaid
+flowchart LR
+  subgraph Host["Host :5173 (static pages, no secrets)"]
+    L["/ landing (public)"]
+    A["/login /signup /profile (account pages)"]
+    P["/app/* portal: Browse, My events, Tickets, Notifications, organizer pages"]
+    C["/app/chat (MCP chat host)"]
+    D["/admin/* console: dashboard, users, requests, events, audit, health, settings"]
+  end
+  subgraph Server["MCP server :3001"]
+    AU["/auth/* accounts, sessions, 2FA"]
+    API["/api/* portal + admin REST (bearer token)"]
+    MCP["/mcp tools (API key or access token)"]
+  end
+  L --> A
+  A -->|"login: student/organizer"| P
+  A -->|"login: admin + 2FA"| D
+  P --> API
+  D -->|"requireAdmin: role admin AND 2FA"| API
+  C --> MCP
+  A --> AU
+  P --> AU
+  D --> AU
+```
+
+Guards live in two places. The browser redirects anonymous visitors to `/login?next=…` and shows a 403 screen
+to non-admins on `/admin`; the server repeats the check on every `/api` call (`bearer` → `requireRole` /
+`requireAdmin`), so the browser guard is only a convenience. `/app/*` and `/admin/*` are single-page apps
+(`host/src/pages/`) that share a toolkit (`kit.ts`), a shell/router (`shell.ts`) and the design tokens; the admin
+layout adds the `theme-admin` accent and a dark side menu.
+
+### Server layout added in M3
+
+| File | Role |
+| --- | --- |
+| `server/src/portal/router.ts` | mounts `/api`: no-store, rate limit, `bearer`, then admin, portal, organizer routes |
+| `portal/guards.ts` | `bearer`, `requireRole`, `requireAdmin` (+ `admin_access_denied` audit) |
+| `portal/portalRoutes.ts` | browse, register/cancel, my registrations, notifications, organizer request |
+| `portal/organizerRoutes.ts` | create/edit/cancel events, slot suggestions, attendees (+CSV), analytics |
+| `portal/adminRoutes.ts`, `adminUsers.ts`, `adminData.ts` | the console API: users, requests, events, registrations, venues, audit, health, settings |
+| `portal/eventsService.ts` | create/edit/cancel written once, used by the `create_event` tool, the form and the admin console |
+| `portal/notifier.ts`, `roleRequests.ts`, `settings.ts` | notifications (+ email), organizer approval flow, runtime settings |
+| `db/migrations/002_portal.sql` | `notifications`, `role_requests`, `settings`, `events.cancelled_at` |

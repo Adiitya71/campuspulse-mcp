@@ -133,12 +133,12 @@ async function run(type: BrowserType): Promise<void> {
   };
 
   try {
-    await page.goto(host.hostUrl, { waitUntil: 'load' });
+    await page.goto(`${host.hostUrl}/app/chat`, { waitUntil: 'load' });
     loaded = true;
 
     await check('plain http; stylesheet applied; Inter + tokens load; assets gzipped', async () => {
       if (!host.hostUrl.startsWith('http://')) throw new Error(`host URL is not http: ${host.hostUrl}`);
-      const doc = await page.request.get(host.hostUrl);
+      const doc = await page.request.get(`${host.hostUrl}/app/chat`);
       if (/upgrade-insecure-requests/.test(doc.headers()['content-security-policy'] ?? ''))
         throw new Error('page asks the browser to upgrade to https');
       if (doc.headers()['strict-transport-security']) throw new Error('page sends HSTS over http');
@@ -602,7 +602,7 @@ async function run(type: BrowserType): Promise<void> {
       async () => {
         const { c, p, errors } = await realLogin();
         const email = `e2e.${engine}@campus.example.edu`;
-        await p.goto(host.hostUrl);
+        await p.goto(`${host.hostUrl}/app/chat`);
         await p.waitForURL('**/login');
         await p.click('text=Create an account');
         await p.waitForSelector('#name');
@@ -629,6 +629,8 @@ async function run(type: BrowserType): Promise<void> {
         await p.waitForURL('**/login**');
         await p.fill('#password', 'Blue-Mango-Train-42');
         await p.click('button[type=submit]');
+        await p.waitForSelector('.pg-portal .pg-main', { timeout: 20_000 }); // students land on the portal
+        await p.goto(`${host.hostUrl}/app/chat`);
         await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
         const info = await p.evaluate(() => ({
           mode: document.body.dataset.auth,
@@ -649,7 +651,7 @@ async function run(type: BrowserType): Promise<void> {
         await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
         await p.click('#logout');
         await p.waitForURL('**/login');
-        await p.goto(host.hostUrl);
+        await p.goto(`${host.hostUrl}/app/chat`);
         await p.waitForURL('**/login'); // the session is really gone
         if (errors.length) throw new Error(errors.join('; '));
         await c.close();
@@ -665,7 +667,7 @@ async function run(type: BrowserType): Promise<void> {
         db.prepare('UPDATE accounts SET totp_enabled = 0, totp_secret_enc = NULL WHERE user_id = ?').run(
           admin.id,
         );
-        await p.goto(host.hostUrl);
+        await p.goto(`${host.hostUrl}/app/chat`);
         await p.waitForURL('**/login');
         await p.fill('#email', admin.email);
         await p.fill('#password', admin.password);
@@ -677,6 +679,8 @@ async function run(type: BrowserType): Promise<void> {
         await p.waitForSelector('.backup-codes li');
         if ((await p.$$('.backup-codes li')).length !== 8) throw new Error('expected 8 backup codes');
         await p.click('text=I saved them');
+        await p.waitForSelector('.pg-admin .pg-main', { timeout: 20_000 }); // admins land on the console
+        await p.goto(`${host.hostUrl}/app/chat`);
         await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
         if ((await toolCount(p)) !== 8) throw new Error('admin should have 8 tools');
         await p.click('#logout');
@@ -690,7 +694,7 @@ async function run(type: BrowserType): Promise<void> {
         await p.waitForFunction(() => /wrong/i.test(document.querySelector('.auth-msg')?.textContent ?? ''));
         await p.fill('#code', totpAt(secret, Math.floor(Date.now() / 1000)));
         await p.click('button[type=submit]');
-        await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
+        await p.waitForSelector('.pg-admin .pg-main', { timeout: 20_000 });
         if (errors.length) throw new Error(errors.join('; '));
         await c.close();
         return 'ok';
@@ -698,7 +702,7 @@ async function run(type: BrowserType): Promise<void> {
     );
     await check('accounts: demo mode is clearly marked and still switches roles', async () => {
       const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-      await p.goto(host.hostUrl); // test hosts open in demo mode (DEMO_DEFAULT=1)
+      await p.goto(`${host.hostUrl}/app/chat`); // test hosts open in demo mode (DEMO_DEFAULT=1)
       await connected(p);
       const badge = await p.textContent('#demo-badge');
       if (!/DEMO MODE/.test(badge ?? '')) throw new Error('no DEMO MODE badge');
@@ -715,7 +719,7 @@ async function run(type: BrowserType): Promise<void> {
         isMobile: type !== webkit,
       });
       const p = await c.newPage();
-      await p.goto(host.hostUrl);
+      await p.goto(`${host.hostUrl}/app/chat`);
       await connected(p);
       const m = await p.evaluate(() => {
         const r = document.getElementById('rail')!.getBoundingClientRect();
@@ -771,7 +775,7 @@ async function run(type: BrowserType): Promise<void> {
             );
           });
           await cdp.send('Audits.enable');
-          await p.goto(host.hostUrl);
+          await p.goto(`${host.hostUrl}/app/chat`);
           await connected(p);
           await p.fill('#input', 'show tech events this week');
           await p.press('#input', 'Enter');
@@ -785,7 +789,7 @@ async function run(type: BrowserType): Promise<void> {
     // ---- error state: MCP server unreachable ----
     await check('MCP server down: red banner with reason + Retry, never stuck on "Connecting…"', async () => {
       const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-      await p.goto(brokenHost.hostUrl);
+      await p.goto(`${brokenHost.hostUrl}/app/chat`);
       await p.waitForSelector('#conn-error:not([hidden])', { timeout: 15_000 });
       const reason = (await p.textContent('#conn-error-reason')) ?? '';
       if (!/Could not connect to the MCP server/.test(reason)) throw new Error(`reason: ${reason}`);
@@ -801,7 +805,7 @@ async function run(type: BrowserType): Promise<void> {
     await check('app script blocked: boot banner explains and links to http://127.0.0.1', async () => {
       const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await p.route('**/app.js*', (r) => r.abort());
-      await p.goto(host.hostUrl.replace('127.0.0.1', 'localhost'));
+      await p.goto(`${host.hostUrl.replace('127.0.0.1', 'localhost')}/app/chat`);
       await p.waitForSelector('.boot-banner', { timeout: 12_000 });
       const href = await p.getAttribute('.boot-banner a', 'href');
       if (!href?.startsWith('http://127.0.0.1:')) throw new Error(`link ${href}`);
@@ -832,7 +836,7 @@ async function run(type: BrowserType): Promise<void> {
         const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
         const errors: string[] = [];
         p.on('pageerror', (e) => errors.push(e.message));
-        await p.goto(host.hostUrl.replace('127.0.0.1', 'localhost'));
+        await p.goto(`${host.hostUrl.replace('127.0.0.1', 'localhost')}/app/chat`);
         await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
         if (!(await p.isHidden('#conn-error'))) throw new Error('connection banner visible while connected');
         if (await p.getAttribute('#conn-error', 'role'))

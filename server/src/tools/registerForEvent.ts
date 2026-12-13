@@ -34,6 +34,7 @@ export function registerUserForEvent(deps: AppDeps, eventId: number, userId: num
     const ev = repos.getEvent(eventId);
     if (!ev) throw new NotFoundError(`Event #${eventId} does not exist.`);
     if (!repos.getUser(userId)) throw new NotFoundError(`User #${userId} does not exist.`);
+    if (ev.cancelled_at) throw new ValidationError(`Event #${ev.id} was cancelled.`);
     const base = { event_id: ev.id, event_title: ev.title, user_id: userId };
     if (repos.isRegistered(ev.id, userId)) {
       return { status: 'already_registered', ...base, seats_left: Math.max(0, ev.capacity - ev.registered) };

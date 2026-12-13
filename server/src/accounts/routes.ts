@@ -175,7 +175,14 @@ export function createAuthRouter(deps: AppDeps): Router {
 
   // ---- public ----
   router.get('/config', (_req, res) => {
-    res.json({ demo_mode: cfg.demoMode, password_min_length: 10, email_domains: cfg.emailDomains });
+    const st = deps.settings.get();
+    res.json({
+      demo_mode: cfg.demoMode,
+      password_min_length: 10,
+      email_domains: cfg.emailDomains,
+      registration_open: st.registration_open,
+      maintenance_banner: st.maintenance_banner,
+    });
   });
 
   router.post(
@@ -183,6 +190,8 @@ export function createAuthRouter(deps: AppDeps): Router {
     otpLimit,
     h(async (req, res) => {
       const b = body(Schemas.signup, req);
+      if (!deps.settings.get().registration_open)
+        throw new AuthFailure(403, 'signups_closed', 'New sign-ups are closed right now.');
       await svc.signup({
         name: b.name,
         email: b.email,

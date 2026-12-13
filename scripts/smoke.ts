@@ -89,7 +89,7 @@ async function scenario(label: string, transport: 'stdio' | 'http', mcpUrl?: str
 
   try {
     await check('host serves the app and sandbox origins', async () => {
-      const page = await (await fetch(base)).text();
+      const page = await (await fetch(base + '/app/chat')).text();
       assert(page.includes('Protocol inspector'), 'index.html');
       const sb = await fetch(host.sandboxUrl + '/sandbox.html?host=' + encodeURIComponent(base));
       assert(sb.ok && (await sb.text()).includes('sandbox-proxy-ready'), 'sandbox.html');

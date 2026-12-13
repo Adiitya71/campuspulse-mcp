@@ -146,6 +146,15 @@ function onSubmit(form: HTMLFormElement, msg: HTMLElement, run: () => Promise<Re
 const link = (href: string, text: string) => h('a', { href, class: 'auth-link' }, text);
 const value = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
 const go = (path: string) => location.assign(path);
+/** Where to go after signing in: a safe ?next= path, else the admin console for admins and the portal for everyone else. */
+const home = (role?: string): string => {
+  const next = params.get('next') ?? '';
+  if (/^\/(app|admin)(\/[A-Za-z0-9/_-]*)?$/.test(next) && (role === 'admin' || !next.startsWith('/admin')))
+    return next;
+  return role === 'admin' ? '/admin' : '/app';
+};
+const roleOf = (r: Reply): string | undefined =>
+  (r.data.user as Json | undefined)?.role as string | undefined;
 
 // ---------------------------------------------------------------- pages
 function loginPage() {
@@ -192,11 +201,11 @@ function loginPage() {
   );
   demo?.querySelector('#enter-demo')?.addEventListener('click', () => {
     localStorage.setItem('cp-demo', '1');
-    go('/');
+    go('/app/chat');
   });
   onSubmit(form, msg, async () => {
     const r = await api('/auth/login', 'POST', { email: value('email'), password: value('password') });
-    if (r.ok && r.data.access_token) return go('/');
+    if (r.ok && r.data.access_token) return go(home(roleOf(r)));
     if (r.ok && r.data.mfa_required) return secondStep(r.data.mfa_token as string);
     if (r.ok && r.data.mfa_setup_required) return forcedSetup(r.data.setup_token as string);
     if (r.data.error === 'email_not_verified')
@@ -216,7 +225,7 @@ function secondStep(mfaToken: string) {
   const msg = card('Two-step verification', 'Enter the 6-digit code from your authenticator app.', form);
   onSubmit(form, msg, async () => {
     const r = await api('/auth/login/2fa', 'POST', { mfa_token: mfaToken, code: value('code') });
-    if (r.ok) return go('/');
+    if (r.ok) return go(home(roleOf(r)));
     return r;
   });
 }
@@ -255,7 +264,7 @@ async function forcedSetup(setupToken: string) {
   onSubmit(form, msg, async () => {
     const r = await api('/auth/2fa/enable', 'POST', { code: value('code') }, setupToken);
     if (!r.ok) return r;
-    showBackupCodes(r.data.backup_codes as string[], () => go('/'));
+    showBackupCodes(r.data.backup_codes as string[], () => go(home(roleOf(r))));
   });
 }
 
@@ -515,6 +524,45 @@ async function profilePage() {
   });
 
   const body = root.querySelector('.auth-card')!;
+  // organizer access (students only)
+  if (me.role === 'student') {
+    const last = ((await api('/api/me/role-request')).data.request ?? null) as Json | null;
+    const sec = h('section', { class: 'auth-section' }, h('h2', {}, 'Organizer access'));
+    if (last && last.status === 'pending')
+      sec.append(
+        h('p', {}, 'Your request is waiting for an administrator: ', h('em', {}, String(last.reason))),
+      );
+    else {
+      if (last)
+        sec.append(
+          h(
+            'p',
+            { class: 'auth-hint' },
+            `Your last request was ${String(last.status)}${last.note ? ': ' + String(last.note) : ''}.`,
+          ),
+        );
+      const why = h('textarea', { id: 'why', class: 'input', rows: '3', maxlength: '500', required: true });
+      const form = h(
+        'form',
+        { class: 'auth-form' },
+        h(
+          'div',
+          { class: 'auth-field' },
+          h('label', { for: 'why' }, 'Why do you need organizer access?'),
+          why,
+        ),
+        submitButton('Request organizer access'),
+      );
+      onSubmit(form, msg, async () => {
+        const r = await api('/api/me/role-request', 'POST', { reason: value('why') });
+        if (r.ok) return go('/profile');
+        return r;
+      });
+      sec.append(form);
+    }
+    body.append(sec);
+  }
+
   // password
   const cur = field('cur', 'Current password', {
     type: 'password',
@@ -631,7 +679,7 @@ async function profilePage() {
   }
   body.append(
     h('section', { class: 'auth-section' }, h('h2', {}, 'Where you are signed in'), list),
-    h('p', { class: 'auth-links' }, link('/', 'Back to CampusPulse')),
+    h('p', { class: 'auth-links' }, link('/app', 'Back to CampusPulse')),
   );
 }
 

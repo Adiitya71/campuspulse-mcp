@@ -20,3 +20,9 @@ data/smoke*
 playwright-report/
 :memory:*
 data/.auth-secret
+host/public/portal.js
+host/public/portal.js.map
+host/public/admin.js
+host/public/admin.js.map
+host/public/landing.js
+host/public/landing.js.map

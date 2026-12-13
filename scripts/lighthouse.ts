@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 
-const URL = process.env.HOST_URL ?? 'http://localhost:5173/';
+const URL = process.env.HOST_URL ?? 'http://localhost:5173/app/chat';
 const MIN = 95;
 const chrome =
   process.env.CHROME_PATH ??
@@ -31,7 +31,7 @@ let failed = false;
 // The app (opened in demo mode, so the audit does not stop at the login redirect) and the login page.
 const TARGETS = [
   { name: 'app  ', url: URL, schemes: ['light', 'dark'] as const },
-  { name: 'login', url: new globalThis.URL('login', URL).href, schemes: ['light'] as const },
+  { name: 'login', url: new globalThis.URL('/login', URL).href, schemes: ['light'] as const },
 ];
 for (const form of ['desktop', 'mobile'] as const) {
   for (const target of TARGETS) {
@@ -40,7 +40,7 @@ for (const form of ['desktop', 'mobile'] as const) {
       const profile = path.join(tmp, `profile-${form}-${scheme}`);
       const ctx = await chromium.launchPersistentContext(profile, { executablePath: chrome, headless: true });
       const page = await ctx.newPage();
-      await page.goto(new globalThis.URL('login', URL).href); // stable page (no redirect) to seed storage
+      await page.goto(new globalThis.URL('/login', URL).href); // stable page (no redirect) to seed storage
       await page.evaluate((t) => {
         localStorage.setItem('cp-theme', t);
         localStorage.setItem('cp-demo', '1');

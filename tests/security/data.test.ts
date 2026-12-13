@@ -37,7 +37,7 @@ describe('injection safety', () => {
     ).map((r) => r.name);
     for (const t of ['users', 'venues', 'events', 'registrations', 'audit_log', 'accounts'])
       expect(names).toContain(t);
-    expect(names).toHaveLength(12); // 5 original + schema_migrations + 6 account tables: nothing was dropped or added
+    expect(names).toHaveLength(15); // 12 before M3, plus notifications, role_requests, settings
     await c.close();
   });
 

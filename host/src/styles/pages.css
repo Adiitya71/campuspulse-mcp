@@ -1,0 +1,867 @@
+/*
+ * Styles for the landing page, the user portal and the admin console. Everything uses the shared design
+ * tokens (ui/src/styles/tokens.css). The two layouts differ in structure (portal: spacious cards; admin:
+ * dense tables) and the admin sets its own accent through the .theme-admin variable override below.
+ */
+body.pg-body,
+body.landing {
+  overflow: auto;
+}
+body:is(.pg-body, .landing) .pg {
+  display: grid;
+  grid-template-columns: 248px 1fr;
+  height: 100dvh;
+  background: var(--bg);
+}
+body:is(.pg-body, .landing) .pg-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100dvh;
+}
+body:is(.pg-body, .landing) .pg-main {
+  flex: 1;
+  overflow: auto;
+  padding: var(--sp-6) clamp(16px, 4vw, 40px) var(--sp-8);
+}
+body:is(.pg-body, .landing) .pg-main:focus {
+  outline: none;
+}
+
+/* Admin: its own accent (teal), denser rhythm. Contrast of white on --accent-solid is >= 4.5:1. */
+body:is(.pg-body, .landing) .theme-admin {
+  --accent: light-dark(oklch(0.52 0.11 195), oklch(0.72 0.12 195));
+  --accent-solid: light-dark(oklch(0.46 0.1 195), oklch(0.5 0.1 195));
+  --accent-hover: light-dark(oklch(0.4 0.1 195), oklch(0.6 0.11 195));
+  --accent-2: light-dark(oklch(0.5 0.12 175), oklch(0.7 0.13 175));
+  --accent-text: light-dark(oklch(0.42 0.09 195), oklch(0.82 0.1 195));
+  --accent-soft: light-dark(oklch(0.52 0.11 195 / 0.1), oklch(0.72 0.12 195 / 0.16));
+}
+body:is(.pg-body, .landing) .theme-admin .side {
+  background: light-dark(oklch(0.22 0.03 215), oklch(0.15 0.015 215));
+  color: oklch(0.93 0.01 215);
+  border-right: 0;
+}
+body:is(.pg-body, .landing) .theme-admin .side-link {
+  color: oklch(0.82 0.015 215);
+}
+body:is(.pg-body, .landing) .theme-admin .side-link:hover {
+  background: oklch(1 0 0 / 0.08);
+  color: #fff;
+}
+body:is(.pg-body, .landing) .theme-admin .side-link[aria-current='page'] {
+  background: oklch(0.72 0.12 195 / 0.22);
+  color: #fff;
+}
+body:is(.pg-body, .landing) .theme-admin .side-brand {
+  color: #fff;
+}
+body:is(.pg-body, .landing) .theme-admin .top {
+  border-bottom: 2px solid var(--accent);
+}
+body:is(.pg-body, .landing) .theme-admin .pg-main {
+  padding-top: var(--sp-5);
+}
+
+/* ---------------- sidebar and top bar ---------------- */
+body:is(.pg-body, .landing) .side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-3);
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+body:is(.pg-body, .landing) .side-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2);
+  font-weight: 650;
+  font-size: 16px;
+  color: var(--text);
+  text-decoration: none;
+}
+body:is(.pg-body, .landing) .pg-logo {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-8);
+  background: var(--accent-gradient);
+  color: var(--accent-fg);
+}
+body:is(.pg-body, .landing) .side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+body:is(.pg-body, .landing) .side-link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 9px var(--sp-3);
+  border-radius: var(--r-8);
+  color: var(--text-2);
+  text-decoration: none;
+  font-weight: 500;
+}
+body:is(.pg-body, .landing) .side-link:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+body:is(.pg-body, .landing) .side-link[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+body:is(.pg-body, .landing) .nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 20px;
+}
+body:is(.pg-body, .landing) .top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) clamp(16px, 4vw, 40px);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+body:is(.pg-body, .landing) .crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+body:is(.pg-body, .landing) .crumb-current {
+  color: var(--text);
+  font-weight: 600;
+}
+body:is(.pg-body, .landing) .who {
+  color: var(--text-2);
+  font-size: 13px;
+}
+body:is(.pg-body, .landing) .pg-role {
+  text-transform: capitalize;
+}
+body:is(.pg-body, .landing) .theme-admin .pg-role {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+body:is(.pg-body, .landing) .pg-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-8);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+body:is(.pg-body, .landing) .pg-icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+body:is(.pg-body, .landing) .banner {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-2) clamp(16px, 4vw, 40px);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-weight: 500;
+}
+body:is(.pg-body, .landing) .page-title {
+  margin: 0 0 var(--sp-5);
+  font-size: var(--fs-28, 26px);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+body:is(.pg-body, .landing) .page-title:focus {
+  outline: none;
+}
+body:is(.pg-body, .landing) .page-body {
+  max-width: 1180px;
+}
+body:is(.pg-body, .landing) .theme-admin .page-body {
+  max-width: 1320px;
+}
+body:is(.pg-body, .landing) .stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+body:is(.pg-body, .landing) .section-title {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-16, 16px);
+}
+body:is(.pg-body, .landing) .muted {
+  color: var(--text-3);
+  display: block;
+}
+body:is(.pg-body, .landing) .toolbar {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+body:is(.pg-body, .landing) .toolbar .input {
+  width: auto;
+  min-width: 160px;
+}
+body:is(.pg-body, .landing) .grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--sp-5);
+}
+
+/* ---------------- cards, kpis, pills ---------------- */
+body:is(.pg-body, .landing) .card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-16);
+  padding: var(--sp-5);
+}
+body:is(.pg-body, .landing) .kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--sp-4);
+}
+body:is(.pg-body, .landing) .kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-12);
+  color: var(--text);
+  text-decoration: none;
+}
+body:is(.pg-body, .landing) a.kpi:hover {
+  border-color: var(--accent);
+}
+body:is(.pg-body, .landing) .kpi-value {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+body:is(.pg-body, .landing) .kpi-label {
+  color: var(--text-2);
+  font-size: 13px;
+}
+body:is(.pg-body, .landing) .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: var(--r-full);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+body:is(.pg-body, .landing) .tag-ok {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+body:is(.pg-body, .landing) .tag-warn {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+body:is(.pg-body, .landing) .tag-bad {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+body:is(.pg-body, .landing) .tag-accent {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+/* ---------------- events ---------------- */
+body:is(.pg-body, .landing) .event-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: var(--sp-4);
+}
+body:is(.pg-body, .landing) .event-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-16);
+}
+body:is(.pg-body, .landing) .event-card h3 {
+  margin: var(--sp-1) 0 0;
+  font-size: 17px;
+}
+body:is(.pg-body, .landing) .event-top {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+body:is(.pg-body, .landing) .event-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+body:is(.pg-body, .landing) .event-desc {
+  margin: 0;
+  color: var(--text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+body:is(.pg-body, .landing) .card-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: auto;
+  padding-top: var(--sp-3);
+  flex-wrap: wrap;
+}
+body:is(.pg-body, .landing) .ticket {
+  border-style: dashed;
+}
+body:is(.pg-body, .landing) .ticket-ref {
+  margin: 0;
+  font-family: var(--font-code);
+  font-weight: 600;
+}
+body:is(.pg-body, .landing) .chips {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+body:is(.pg-body, .landing) .chip {
+  padding: 6px 14px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  font-weight: 500;
+}
+body:is(.pg-body, .landing) .chip:hover {
+  border-color: var(--accent);
+}
+body:is(.pg-body, .landing) .chip[aria-pressed='true'] {
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--accent-fg);
+}
+
+/* ---------------- tables ---------------- */
+body:is(.pg-body, .landing) .table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-12);
+  background: var(--surface);
+}
+body:is(.pg-body, .landing) .table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+body:is(.pg-body, .landing) .table th,
+body:is(.pg-body, .landing) .table td {
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--hairline, var(--line));
+}
+body:is(.pg-body, .landing) .table th {
+  background: var(--bg-subtle);
+  color: var(--text-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+body:is(.pg-body, .landing) .table tbody tr:last-child td {
+  border-bottom: 0;
+}
+body:is(.pg-body, .landing) .table tbody tr:hover {
+  background: var(--bg-subtle);
+}
+body:is(.pg-body, .landing) .table-compact td,
+body:is(.pg-body, .landing) .table-compact th {
+  padding: 6px 10px;
+}
+body:is(.pg-body, .landing) .th-sort {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-weight: 600;
+  color: inherit;
+}
+body:is(.pg-body, .landing) .th-sort:hover {
+  color: var(--accent-text);
+}
+body:is(.pg-body, .landing) .row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+body:is(.pg-body, .landing) .pager {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  color: var(--text-2);
+  font-size: 13px;
+}
+body:is(.pg-body, .landing) .details {
+  max-width: 340px;
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+body:is(.pg-body, .landing) .toolbar.wrap .input {
+  min-width: 140px;
+}
+body:is(.pg-body, .landing) .btn.danger,
+body:is(.pg-body, .landing) .btn.danger-ghost:hover {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  border-color: var(--danger);
+}
+body:is(.pg-body, .landing) .btn.danger {
+  background: var(--danger);
+  color: #fff;
+}
+body:is(.pg-body, .landing) a.btn {
+  text-decoration: none;
+}
+
+/* ---------------- states ---------------- */
+body:is(.pg-body, .landing) .state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-8) var(--sp-5);
+  text-align: center;
+  color: var(--text-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-16);
+}
+body:is(.pg-body, .landing) .state strong {
+  color: var(--text);
+  font-size: 16px;
+}
+body:is(.pg-body, .landing) .state p {
+  margin: 0;
+}
+body:is(.pg-body, .landing) .state-error {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+body:is(.pg-body, .landing) .state-error .icon {
+  color: var(--danger-text);
+}
+body:is(.pg-body, .landing) .req-id {
+  color: var(--text-3);
+  font-family: var(--font-code);
+}
+body:is(.pg-body, .landing) .skel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+body:is(.pg-body, .landing) .skel-row {
+  height: 44px;
+  border-radius: var(--r-8);
+  background: linear-gradient(90deg, var(--surface-2), var(--bg-subtle), var(--surface-2));
+  background-size: 200% 100%;
+  animation: sk 1.2s linear infinite;
+}
+@keyframes sk {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:is(.pg-body, .landing) .skel-row {
+    animation: none;
+  }
+}
+body:is(.pg-body, .landing) .forbidden {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: 480px;
+  margin: 12vh auto;
+  padding: var(--sp-6);
+  text-align: center;
+}
+body:is(.pg-body, .landing) .forbidden h1 {
+  margin: 0;
+}
+
+/* ---------------- forms and dialogs ---------------- */
+body:is(.pg-body, .landing) .form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+body:is(.pg-body, .landing) .form-card {
+  max-width: 760px;
+}
+body:is(.pg-body, .landing) .form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--sp-4);
+}
+body:is(.pg-body, .landing) .form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+body:is(.pg-body, .landing) .field-label {
+  font-weight: 600;
+  font-size: 13px;
+}
+body:is(.pg-body, .landing) .field-hint {
+  color: var(--text-3);
+}
+body:is(.pg-body, .landing) .field-error {
+  color: var(--danger-text);
+  min-height: 0;
+}
+body:is(.pg-body, .landing) .field-error:empty {
+  display: none;
+}
+body:is(.pg-body, .landing) .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+body:is(.pg-body, .landing) .form-actions {
+  display: flex;
+  gap: var(--sp-3);
+}
+body:is(.pg-body, .landing) .clash {
+  display: flex;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-12);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+body:is(.pg-body, .landing) .slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+body:is(.pg-body, .landing) .slots-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  font-weight: 600;
+}
+body:is(.pg-body, .landing) .dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--r-16);
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  width: min(440px, calc(100vw - 32px));
+  box-shadow: var(--shadow-lg);
+}
+body:is(.pg-body, .landing) .dialog::backdrop {
+  background: oklch(0.1 0.01 270 / 0.5);
+}
+body:is(.pg-body, .landing) .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+}
+body:is(.pg-body, .landing) .dialog-body h2 {
+  margin: 0;
+}
+body:is(.pg-body, .landing) .dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+body:is(.pg-body, .landing) .facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px var(--sp-4);
+  margin: 0;
+}
+body:is(.pg-body, .landing) .facts dt {
+  color: var(--text-3);
+}
+body:is(.pg-body, .landing) .facts dd {
+  margin: 0;
+}
+
+/* ---------------- notifications, charts, health ---------------- */
+body:is(.pg-body, .landing) .notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+body:is(.pg-body, .landing) .note {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: flex-start;
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-12);
+  background: var(--surface);
+}
+body:is(.pg-body, .landing) .note.unread {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+body:is(.pg-body, .landing) .note-text {
+  flex: 1;
+}
+body:is(.pg-body, .landing) .note-text p {
+  margin: 2px 0;
+  color: var(--text-2);
+}
+body:is(.pg-body, .landing) .note-text small {
+  color: var(--text-3);
+}
+body:is(.pg-body, .landing) .chart-box {
+  margin: 0;
+}
+body:is(.pg-body, .landing) .chart {
+  width: 100%;
+  height: auto;
+}
+body:is(.pg-body, .landing) .chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+body:is(.pg-body, .landing) .chart .axis {
+  fill: var(--text-3);
+  font-size: 11px;
+}
+body:is(.pg-body, .landing) .chart .line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+body:is(.pg-body, .landing) .chart .dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+body:is(.pg-body, .landing) .chart .value {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+body:is(.pg-body, .landing) .chart .bar {
+  fill: var(--accent);
+}
+body:is(.pg-body, .landing) .chart .hit {
+  fill: transparent;
+}
+body:is(.pg-body, .landing) .chart-data summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: 13px;
+  margin-top: var(--sp-2);
+}
+body:is(.pg-body, .landing) .audit-mini {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+body:is(.pg-body, .landing) .audit-mini li {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+body:is(.pg-body, .landing) .audit-mini time {
+  color: var(--text-3);
+  min-width: 90px;
+}
+body:is(.pg-body, .landing) .health {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--sp-4);
+}
+body:is(.pg-body, .landing) .health-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  align-items: flex-start;
+}
+body:is(.pg-body, .landing) .health-card p {
+  margin: 0;
+}
+body:is(.pg-body, .landing) .hbars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+body:is(.pg-body, .landing) .hbars li {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) 1fr 70px;
+  gap: var(--sp-3);
+  align-items: center;
+}
+body:is(.pg-body, .landing) .hbar {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  position: relative;
+}
+body:is(.pg-body, .landing) .hbar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--w);
+  border-radius: 4px;
+  background: var(--accent);
+}
+body:is(.pg-body, .landing) .hbar-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- small screens: the menu becomes a top strip ---------------- */
+@media (max-width: 860px) {
+  body:is(.pg-body, .landing) .pg {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    height: auto;
+    min-height: 100dvh;
+  }
+  body:is(.pg-body, .landing) .pg-col {
+    height: auto;
+  }
+  body:is(.pg-body, .landing) .side {
+    flex-direction: row;
+    align-items: center;
+    padding: var(--sp-2);
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  body:is(.pg-body, .landing) .side-nav {
+    flex-direction: row;
+  }
+  body:is(.pg-body, .landing) .side-link {
+    white-space: nowrap;
+  }
+  body:is(.pg-body, .landing) .who {
+    display: none;
+  }
+  body:is(.pg-body, .landing) .pg-main {
+    overflow: visible;
+  }
+}
+
+/* ---------------- landing ---------------- */
+body:is(.pg-body, .landing) .landing-wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--sp-5) var(--sp-5) var(--sp-8);
+}
+body:is(.pg-body, .landing) .landing-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+body:is(.pg-body, .landing) .landing-hero {
+  text-align: center;
+  padding: clamp(40px, 10vh, 96px) 0 var(--sp-7, 48px);
+}
+body:is(.pg-body, .landing) .landing-hero h1 {
+  font-size: clamp(32px, 6vw, 56px);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin: 0 auto var(--sp-4);
+  max-width: 16ch;
+}
+body:is(.pg-body, .landing) .landing-hero p {
+  max-width: 56ch;
+  margin: 0 auto var(--sp-5);
+  color: var(--text-2);
+  font-size: 18px;
+}
+body:is(.pg-body, .landing) .landing-cta {
+  display: flex;
+  gap: var(--sp-3);
+  justify-content: center;
+  flex-wrap: wrap;
+}
+body:is(.pg-body, .landing) .features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--sp-4);
+}
+body:is(.pg-body, .landing) .feature h2 {
+  margin: var(--sp-3) 0 var(--sp-2);
+  font-size: 18px;
+}
+body:is(.pg-body, .landing) .feature p {
+  margin: 0;
+  color: var(--text-2);
+}
+body:is(.pg-body, .landing) .landing-foot {
+  margin-top: var(--sp-8);
+  color: var(--text-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+body:is(.pg-body, .landing) .banner[hidden],
+body:is(.pg-body, .landing) [hidden] {
+  display: none;
+}
+body:is(.pg-body, .landing) a.btn {
+  color: var(--text);
+  text-decoration: none;
+}
+body:is(.pg-body, .landing) a.btn.primary {
+  color: var(--accent-fg);
+}

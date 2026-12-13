@@ -7,6 +7,8 @@ import { hostHeaderValidation, originValidation } from '@modelcontextprotocol/ex
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { createAuthRouter } from '../accounts/routes.js';
+import { createApiRouter } from '../portal/router.js';
+import { requestId } from '../portal/http.js';
 import { apiKeyAuth } from '../auth/httpAuth.js';
 import { principalFromAuthInfo } from '../auth/principal.js';
 import type { AppDeps } from '../context.js';
@@ -49,6 +51,7 @@ export function createHttpApp(deps: AppDeps): Express {
       res.status(503).json({ status: 'unavailable' });
     }
   });
+  app.use(requestId);
   app.use(hostHeaderValidation(http.allowedHosts)); // DNS-rebinding protection (SDK helper)
   const originHosts = http.corsOrigins.map((o) => new URL(o).hostname);
   app.use(originValidation(originHosts)); // SDK helper; requests without Origin (non-browser) pass
@@ -66,12 +69,13 @@ export function createHttpApp(deps: AppDeps): Express {
         'Mcp-Protocol-Version',
         'Last-Event-ID',
       ],
-      exposedHeaders: ['Mcp-Session-Id', 'WWW-Authenticate'],
+      exposedHeaders: ['Mcp-Session-Id', 'WWW-Authenticate', 'X-Request-Id', 'Content-Disposition'],
       maxAge: 600,
     }),
   );
   app.use(express.json({ limit: BODY_LIMIT }));
   app.use('/auth', createAuthRouter(deps));
+  app.use('/api', createApiRouter(deps));
 
   app.use(
     '/mcp',
@@ -112,7 +116,7 @@ export function createHttpApp(deps: AppDeps): Express {
   });
 
   const onError: ErrorRequestHandler = (err: { type?: string; status?: number }, _req, res, _next) => {
-    const requestId = randomUUID();
+    const requestId = (res.locals.requestId as string | undefined) ?? randomUUID();
     if (err.type === 'entity.too.large') {
       res.status(413).json({
         jsonrpc: '2.0',

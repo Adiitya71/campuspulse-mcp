@@ -28,7 +28,8 @@
     "diagnose": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/diagnose-host.ts",
     "test:report": "tsx scripts/test-report.ts",
     "test:lighthouse": "tsx scripts/lighthouse.ts",
-    "screenshots": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/screenshots.ts"
+    "screenshots": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/screenshots.ts",
+    "test:portal": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/e2e-portal.ts"
   },
   "author": "",
   "license": "MIT",

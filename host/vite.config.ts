@@ -39,6 +39,9 @@ export default defineConfig({
       input: {
         app: path.resolve(import.meta.dirname, 'src/bridge/web.ts'),
         auth: path.resolve(import.meta.dirname, 'src/auth/auth.ts'),
+        portal: path.resolve(import.meta.dirname, 'src/pages/portal.ts'),
+        admin: path.resolve(import.meta.dirname, 'src/pages/admin.ts'),
+        landing: path.resolve(import.meta.dirname, 'src/pages/landing.ts'),
       },
       output: {
         format: 'es',

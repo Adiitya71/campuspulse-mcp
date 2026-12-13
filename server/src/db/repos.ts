@@ -17,15 +17,32 @@ export interface EventSearch {
   to?: string | undefined;
   venueId?: number | undefined;
   organizerId?: number | undefined;
+  /** Cancelled events are hidden unless asked for. */
+  includeCancelled?: boolean | undefined;
+  /** Only cancelled events (admin filter). */
+  onlyCancelled?: boolean | undefined;
+  order?:
+    { col: 'starts_at' | 'title' | 'registered' | 'capacity' | 'category'; dir: 'asc' | 'desc' } | undefined;
   limit: number;
   offset: number;
+}
+
+const ORDER_COLS = new Set(['starts_at', 'title', 'registered', 'capacity', 'category']);
+/** ORDER BY text from a whitelisted column and direction (never from raw input). */
+function orderSql(o: EventSearch['order']): string {
+  if (!o || !ORDER_COLS.has(o.col)) return 'e.starts_at';
+  return `${o.col === 'registered' ? 'registered' : 'e.' + o.col} ${o.dir === 'desc' ? 'DESC' : 'ASC'}`;
 }
 
 /** Escapes LIKE wildcards so user text is matched literally. */
 const likePattern = (s: string) => `%${s.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
 function buildEventWhere(q: Omit<EventSearch, 'limit' | 'offset'>): { sql: string; params: unknown[] } {
-  const clauses: string[] = [];
+  const clauses: string[] = q.onlyCancelled
+    ? ['e.cancelled_at IS NOT NULL']
+    : q.includeCancelled
+      ? []
+      : ['e.cancelled_at IS NULL'];
   const params: unknown[] = [];
   if (q.text) {
     clauses.push(`(e.title LIKE ? ESCAPE '\\' OR e.description LIKE ? ESCAPE '\\')`);
@@ -96,7 +113,7 @@ export class Repos {
       this.db.prepare(`SELECT COUNT(*) AS n FROM events e${where.sql}`).get(...where.params) as { n: number }
     ).n;
     const rows = this.db
-      .prepare(`${EVENT_VIEW_SQL}${where.sql} ORDER BY e.starts_at, e.id LIMIT ? OFFSET ?`)
+      .prepare(`${EVENT_VIEW_SQL}${where.sql} ORDER BY ${orderSql(q.order)}, e.id LIMIT ? OFFSET ?`)
       .all(...where.params, q.limit, q.offset) as EventView[];
     return { rows, total };
   }
@@ -104,21 +121,31 @@ export class Repos {
   registeredEvents(userId: number, fromIso: string): EventView[] {
     return this.db
       .prepare(
-        `${EVENT_VIEW_SQL} WHERE e.id IN (SELECT event_id FROM registrations WHERE user_id = ?) AND e.ends_at >= ? ORDER BY e.starts_at, e.id`,
+        `${EVENT_VIEW_SQL} WHERE e.id IN (SELECT event_id FROM registrations WHERE user_id = ?) AND e.ends_at >= ? AND e.cancelled_at IS NULL ORDER BY e.starts_at, e.id`,
       )
       .all(userId, fromIso) as EventView[];
+  }
+  /** Every event a user is registered for (past, upcoming and cancelled), soonest first. */
+  userRegistrations(userId: number): EventView[] {
+    return this.db
+      .prepare(
+        `${EVENT_VIEW_SQL} WHERE e.id IN (SELECT event_id FROM registrations WHERE user_id = ?) ORDER BY e.starts_at, e.id`,
+      )
+      .all(userId) as EventView[];
   }
   /** Events at a venue that overlap the half-open interval [startsAt, endsAt). */
   findVenueConflicts(venueId: number, startsAt: string, endsAt: string): EventRow[] {
     return this.db
-      .prepare('SELECT * FROM events WHERE venue_id = ? AND starts_at < ? AND ends_at > ? ORDER BY starts_at')
+      .prepare(
+        'SELECT * FROM events WHERE venue_id = ? AND starts_at < ? AND ends_at > ? AND cancelled_at IS NULL ORDER BY starts_at',
+      )
       .all(venueId, endsAt, startsAt) as EventRow[];
   }
   /** All events at a venue overlapping a window (used to compute free slots). */
   eventsAtVenueBetween(venueId: number, from: string, to: string): EventRow[] {
     return this.findVenueConflicts(venueId, from, to);
   }
-  insertEvent(e: Omit<EventRow, 'id'>): number {
+  insertEvent(e: Omit<EventRow, 'id' | 'cancelled_at'>): number {
     const r = this.db
       .prepare(
         `INSERT INTO events (title, description, category, venue_id, starts_at, ends_at, capacity, organizer_id, outdoor)

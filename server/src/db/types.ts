@@ -32,6 +32,8 @@ export interface EventRow {
   capacity: number;
   organizer_id: number;
   outdoor: 0 | 1;
+  /** Set when the event was cancelled (soft delete). */
+  cancelled_at: string | null;
 }
 
 /** Event joined with its venue, organizer and live registration count. */

@@ -4,6 +4,9 @@ import { loadConfig, type AppConfig } from './config.js';
 import type { AppDeps } from './context.js';
 import { openDatabase } from './db/connection.js';
 import { Repos } from './db/repos.js';
+import { Notifier } from './portal/notifier.js';
+import { RoleRequests } from './portal/roleRequests.js';
+import { SettingsStore } from './portal/settings.js';
 import { WeatherService } from './services/weather.js';
 
 /** Wires the long-lived dependencies (config, DB, weather client) for an entry point. */
@@ -18,5 +21,9 @@ export function bootstrap(
     disabled: config.weather.disabled,
   });
   const accounts = new AccountService(repos, config.auth, mail);
-  return { config, repos, weather, accounts, now: () => new Date() };
+  const now = () => new Date();
+  const notifier = new Notifier(repos.db, accounts, now);
+  const roleRequests = new RoleRequests(repos.db, notifier, now);
+  const settings = new SettingsStore(repos.db, now);
+  return { config, repos, weather, accounts, notifier, roleRequests, settings, now };
 }

@@ -315,6 +315,7 @@ body.rail-open .rail {
 }
 .rail-item {
   position: relative;
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: var(--sp-3);

@@ -269,6 +269,17 @@ export class AccountService {
     }
   }
 
+  /** Sends a plain notification email to a user's account address. Never throws: mail is best effort. */
+  async emailUser(userId: number, subject: string, text: string): Promise<void> {
+    const a = this.store.byUserId(userId);
+    if (!a || a.status !== 'active') return;
+    try {
+      await this.mail.email.send({ to: a.email, subject, text });
+    } catch (e) {
+      logger.error('notification email failed', { userId, error: String(e) });
+    }
+  }
+
   async resendEmailCode(email: string): Promise<void> {
     const a = this.store.byEmail(normalizeEmail(email));
     if (a && !a.email_verified) await this.sendCode(a, 'verify_email');
