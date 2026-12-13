@@ -16,6 +16,8 @@ export const POLICY = {
     cancel_registration: ['student', 'organizer', 'admin'],
     my_registrations: ['student', 'organizer', 'admin'],
     create_event: ['organizer', 'admin'],
+    update_event: ['organizer', 'admin'],
+    cancel_event: ['organizer', 'admin'],
     suggest_best_slot: ['organizer', 'admin'],
     event_analytics: ['organizer', 'admin'],
   },

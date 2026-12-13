@@ -25,6 +25,8 @@ const Env = z.object({
   LLM_PROVIDER: z.enum(['gemini', 'mock']).default('mock'),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  /** Per-request timeout for Gemini calls (the agent loop also enforces its own 30s limit). */
+  GEMINI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(25000),
   CAMPUS_TIMEZONE: z.string().default('Asia/Kolkata'),
   /** Seeded demo keys (written by `npm run seed`). */
   CAMPUSPULSE_KEYS_FILE: z.string().default('.keys.local.json'),

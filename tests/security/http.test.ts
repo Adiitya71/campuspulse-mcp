@@ -99,7 +99,7 @@ describe('access control over HTTP', () => {
       'cancel_registration',
       'my_registrations',
     ]);
-    expect((await o.listTools()).tools).toHaveLength(8);
+    expect((await o.listTools()).tools).toHaveLength(10);
     await s.close();
     await o.close();
   });

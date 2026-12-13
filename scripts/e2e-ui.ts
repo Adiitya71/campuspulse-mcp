@@ -682,7 +682,7 @@ async function run(type: BrowserType): Promise<void> {
         await p.waitForSelector('.pg-admin .pg-main', { timeout: 20_000 }); // admins land on the console
         await p.goto(`${host.hostUrl}/app/chat`);
         await p.waitForSelector('#meta[data-state="ok"]', { timeout: 20_000 });
-        if ((await toolCount(p)) !== 8) throw new Error('admin should have 8 tools');
+        if ((await toolCount(p)) !== 10) throw new Error('admin should have 10 tools');
         await p.click('#logout');
         await p.waitForURL('**/login');
         await p.fill('#email', admin.email);

@@ -1,3 +1,4 @@
+import { planManageEvent } from './mockEvents.js';
 import type { FunctionCall, LlmProvider, LlmRequest, LlmResponse, Turn } from './types.js';
 
 /**
@@ -10,6 +11,7 @@ import type { FunctionCall, LlmProvider, LlmRequest, LlmResponse, Turn } from '.
  *   "my events" / "my registrations" / "what am I registered for" / "/mine" -> my_registrations
  *   "create an event Hack Night on 20 Dec at 6pm at the Central Lawn, tech, capacity 120"
  *                                         -> create_event (asks for whatever is missing first)
+ *   "change event #12 capacity to 80" / "cancel event #12" (then "yes")  -> update_event / cancel_event (see mockEvents.ts)
  *   "best slot for a 2h event at the Central Lawn"    -> suggest_best_slot
  *   "show registration analytics"         -> event_analytics
  * After tool results arrive it writes a short summary from the structured data.
@@ -49,6 +51,18 @@ export class MockProvider implements LlmProvider {
       if (draft.missing.length) return { text: askForMissing(draft) };
       return call('create_event', draft.args);
     }
+
+    // ---- intents: edit or cancel an event (organizer / admin) ----
+    const managed = planManageEvent({
+      msg,
+      eventId,
+      history: req.history,
+      results,
+      has,
+      call,
+      tz: req.context.tz ?? 'Asia/Kolkata',
+    });
+    if (managed) return managed;
 
     // ---- intent: cancel a registration ----
     if (/\b(cancel|unregister|withdraw)\b/.test(msg)) {
@@ -146,7 +160,7 @@ const VENUES: Array<[RegExp, number]> = [
   [/sports ground|ground/, 7],
   [/open air|theatre|theater/, 8],
 ];
-const venueFrom = (m: string) => VENUES.find(([re]) => re.test(m))?.[1];
+export const venueFrom = (m: string) => VENUES.find(([re]) => re.test(m))?.[1];
 const STOP = new Set([
   'find',
   'show',
@@ -460,7 +474,7 @@ function capacityFrom(low: string): number | undefined {
   return b ? Number(b[1]) : undefined;
 }
 
-function timeFrom(low: string): string | undefined {
+export function timeFrom(low: string): string | undefined {
   const ap = /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/.exec(low);
   if (ap) {
     let h = Number(ap[1]) % 12;
@@ -501,7 +515,7 @@ function dateFrom(low: string, today: string): string | undefined {
 }
 
 /** "+05:30" for a campus-local date (the tool wants an ISO time with an offset). */
-function offsetFor(tz: string, date: string): string {
+export function offsetFor(tz: string, date: string): string {
   const part = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' })
     .formatToParts(new Date(`${date}T12:00:00Z`))
     .find((p) => p.type === 'timeZoneName')?.value;

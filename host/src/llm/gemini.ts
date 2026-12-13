@@ -45,12 +45,15 @@ export function toContents(history: Turn[]): Content[] {
 /** Google Gemini via the official @google/genai SDK (function calling). */
 export class GeminiProvider implements LlmProvider {
   readonly name: string;
-  private readonly ai: GoogleGenAI;
+  private readonly ai: Pick<GoogleGenAI, 'models'>;
+  /** `ai` can be injected (tests pass a fake); otherwise the real client is built with a request timeout. */
   constructor(
     apiKey: string,
     private readonly model: string,
+    timeoutMs = 25_000,
+    ai?: Pick<GoogleGenAI, 'models'>,
   ) {
-    this.ai = new GoogleGenAI({ apiKey });
+    this.ai = ai ?? new GoogleGenAI({ apiKey, httpOptions: { timeout: timeoutMs } });
     this.name = `gemini:${model}`;
   }
   async generate(req: LlmRequest): Promise<LlmResponse> {

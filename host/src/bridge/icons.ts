@@ -134,6 +134,8 @@ export const TOOL_ICONS: Record<string, IconName> = {
   cancel_registration: 'circle-x',
   my_registrations: 'calendar-check',
   create_event: 'calendar-plus',
+  update_event: 'pencil',
+  cancel_event: 'trash',
   suggest_best_slot: 'calendar-clock',
   event_analytics: 'chart',
 };

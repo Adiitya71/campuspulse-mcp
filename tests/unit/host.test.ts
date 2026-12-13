@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/client';
 import { getToolUiResourceUri } from '@modelcontextprotocol/ext-apps/app-bridge';
-import { MAX_STEPS, runTurn, systemPrompt, type Session } from '../../host/src/agent.js';
+import {
+  forModel,
+  friendlyLlmError,
+  LIMITS,
+  MAX_STEPS,
+  runTurn,
+  systemPrompt,
+  type Session,
+} from '../../host/src/agent.js';
 import { toContents, toFunctionDeclaration } from '../../host/src/llm/gemini.js';
 import { MockProvider } from '../../host/src/llm/mock.js';
 import type { LlmProvider } from '../../host/src/llm/types.js';
@@ -275,9 +283,10 @@ describe('agent loop with the mock provider (real MCP server in memory)', () => 
   it(`stops after ${MAX_STEPS} model steps with a clear error`, async () => {
     const env = makeEnv();
     const client = await connect(env, 'student');
+    let n = 0;
     const loopy: LlmProvider = {
       name: 'loopy',
-      generate: async () => ({ calls: [{ name: 'search_events', args: {} }] }),
+      generate: async () => ({ calls: [{ name: 'search_events', args: { query: `q${n++}` } }] }),
     };
     const out = await runTurn(
       newSession('student'),
@@ -289,6 +298,74 @@ describe('agent loop with the mock provider (real MCP server in memory)', () => 
     expect(out.error).toMatch(/step limit/);
     expect(out.steps).toHaveLength(MAX_STEPS);
     await client.close();
+  });
+
+  it('stops a model that repeats the same call, and leaves the history clean', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'student');
+    const stuck: LlmProvider = {
+      name: 'stuck',
+      generate: async () => ({ calls: [{ name: 'search_events', args: {} }] }),
+    };
+    const session = newSession('student');
+    const out = await runTurn(session, 'again', asConnection(client, 'student'), stuck, ctx);
+    expect(out.error).toMatch(/repeating/);
+    expect(out.steps.length).toBeLessThanOrEqual(LIMITS.repeatedCall + 1);
+    expect(session.history).toHaveLength(0);
+    await client.close();
+  });
+
+  it('answers extra parallel tool calls with an error instead of running them', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'student');
+    let n = 0;
+    const greedy: LlmProvider = {
+      name: 'greedy',
+      generate: async () =>
+        n++ === 0
+          ? {
+              calls: Array.from({ length: 6 }, (_, i) => ({
+                name: 'search_events',
+                args: { query: `q${i}` },
+              })),
+            }
+          : { text: 'ok' },
+    };
+    const out = await runTurn(newSession('student'), 'go', asConnection(client, 'student'), greedy, ctx);
+    expect(out.steps).toHaveLength(6);
+    expect(out.steps.filter((s) => s.result.isError)).toHaveLength(6 - LIMITS.callsPerStep);
+    await client.close();
+  });
+
+  it('turns a model timeout or quota error into a friendly message', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'student');
+    const quota: LlmProvider = {
+      name: 'quota',
+      generate: async () => {
+        throw new Error('429 RESOURCE_EXHAUSTED key=AIza-secret');
+      },
+    };
+    const out = await runTurn(newSession('student'), 'hi', asConnection(client, 'student'), quota, ctx);
+    expect(out.reply).toMatch(/busy or over its quota/);
+    expect(out.reply).not.toMatch(/AIza/);
+    expect(friendlyLlmError(new Error('The AI model timed out after 30s'))).toMatch(/in time/);
+    await client.close();
+  });
+
+  it('caps what is fed back to the model but keeps the shape', () => {
+    const big = {
+      isError: false,
+      content: [{ type: 'text' as const, text: 'x'.repeat(20_000) }],
+      structuredContent: {
+        events: Array.from({ length: 200 }, (_, i) => ({ id: i, t: 'y'.repeat(100) })),
+        total: 200,
+      },
+    };
+    const out = forModel(big);
+    expect(JSON.stringify(out).length).toBeLessThanOrEqual(LIMITS.resultChars);
+    expect(out.truncated).toBe(true);
+    expect((out.structuredContent as { total: number }).total).toBe(200);
   });
 
   it('system prompt carries the role and the untrusted-data rule', async () => {
@@ -323,5 +400,79 @@ describe('mock provider date phrases', () => {
     expect(await ask('sports events tomorrow')).toMatchObject({ from: '2026-12-12', to: '2026-12-12' });
     expect(await ask('workshops next week')).toMatchObject({ from: '2026-12-18', to: '2026-12-24' });
     expect(await ask('find cultural events')).not.toHaveProperty('from');
+  });
+});
+
+describe('chat can edit and cancel events (mock provider)', () => {
+  it('"change event #N capacity to X" calls update_event', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'organizer');
+    const conn = asConnection(client, 'organizer');
+    const org = env.principal('organizer');
+    const ev = env.deps.repos
+      .searchEvents({ from: env.deps.now().toISOString(), limit: 500, offset: 0 })
+      .rows.find((e) => e.organizer_id === org.userId && e.registered < 100)!;
+    const out = await runTurn(
+      newSession('organizer'),
+      `change event #${ev.id} capacity to ${ev.capacity + 3}`,
+      conn,
+      new MockProvider(),
+      ctx,
+    );
+    expect(out.steps.map((s) => s.tool)).toEqual(['update_event']);
+    expect(out.steps[0]!.args).toMatchObject({ event_id: ev.id, capacity: ev.capacity + 3 });
+    await client.close();
+  });
+
+  it('"cancel event #N" waits for a yes before cancelling', async () => {
+    const env = makeEnv();
+    const client = await connect(env, 'organizer');
+    const conn = asConnection(client, 'organizer');
+    const org = env.principal('organizer');
+    const ev = env.deps.repos
+      .searchEvents({ from: env.deps.now().toISOString(), limit: 500, offset: 0 })
+      .rows.find((e) => e.organizer_id === org.userId)!;
+    const s = newSession('organizer');
+    const mock = new MockProvider();
+    const first = await runTurn(s, `cancel event #${ev.id}, the speaker is ill`, conn, mock, ctx);
+    expect(first.steps.every((x) => (x.args as { confirm?: boolean }).confirm !== true)).toBe(true);
+    expect(env.deps.repos.getEvent(ev.id)?.cancelled_at ?? null).toBeNull();
+    const second = await runTurn(s, 'yes', conn, mock, ctx);
+    expect(second.steps.at(-1)!.tool).toBe('cancel_event');
+    expect(second.steps.at(-1)!.args).toMatchObject({ event_id: ev.id, confirm: true });
+    expect(env.deps.repos.getEvent(ev.id)?.cancelled_at).toBeTruthy();
+    await client.close();
+  });
+});
+
+describe('GeminiProvider with an injected fake client', () => {
+  it('maps function calls and text, and passes tools as declarations', async () => {
+    const seen: unknown[] = [];
+    const fake = {
+      models: {
+        generateContent: async (p: unknown) => {
+          seen.push(p);
+          return seen.length === 1
+            ? {
+                functionCalls: [{ name: 'search_events', args: { query: 'hack' } }],
+                candidates: [{ content: { role: 'model', parts: [] } }],
+              }
+            : { functionCalls: undefined, text: 'Here you go', candidates: [] };
+        },
+      },
+    };
+    const { GeminiProvider } = await import('../../host/src/llm/gemini.js');
+    const g = new GeminiProvider('k', 'm', 1000, fake as never);
+    const req = {
+      system: 's',
+      history: [{ role: 'user' as const, text: 'hi' }],
+      tools: [{ name: 'search_events', description: 'd', inputSchema: { type: 'object', properties: {} } }],
+      context: { role: 'student' as const, userName: 'T', today: ctx.today, tz: ctx.tz },
+    };
+    const a = await g.generate(req);
+    expect(a.calls).toEqual([{ name: 'search_events', args: { query: 'hack' } }]);
+    const b = await g.generate(req);
+    expect(b.text).toBe('Here you go');
+    expect(JSON.stringify(seen[0])).toContain('functionDeclarations');
   });
 });

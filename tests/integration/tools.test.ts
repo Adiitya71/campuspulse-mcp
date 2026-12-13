@@ -36,6 +36,8 @@ describe('protocol surface', () => {
       'cancel_registration',
       'my_registrations',
       'create_event',
+      'update_event',
+      'cancel_event',
       'suggest_best_slot',
       'event_analytics',
     ]);

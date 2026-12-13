@@ -119,6 +119,8 @@ export const TOOL_PROMPTS: Record<string, string> = {
   register_for_event: 'Register me for event #13',
   cancel_registration: 'Cancel my registration for event #13',
   my_registrations: 'Show my registered events',
+  update_event: 'Change event #5 capacity to 80',
+  cancel_event: 'Cancel event #5',
   create_event: 'Create "Design Jam" at the Seminar Hall A tomorrow 15:00-17:00, 40 seats',
   suggest_best_slot: 'Best slot for a 2h event at the Central Lawn',
   event_analytics: 'Show registration analytics',
