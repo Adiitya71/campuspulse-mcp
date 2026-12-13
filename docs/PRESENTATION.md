@@ -8,7 +8,7 @@
 | 2 | The problem | M1 | Scattered notices, double-booked venues, rained-out outdoor events, no capacity control |
 | 3 | Why MCP | M4 | One server works with any host (Claude, VS Code, ours). Tools, resources, prompts and UI are all standard. |
 | 4 | Architecture: host, client, server | M4 | Use the diagram from ARCHITECTURE.md. Point at the transports: stdio locally, HTTP when deployed. |
-| 5 | The server: 8 tools, 4 resources, 2 prompts | M1 | Mention conflict detection, the rain-penalized slot ranking, and SQLite transactions |
+| 5 | The server: 13 tools, 4 resources, 2 prompts | M1 | Mention conflict detection, the rain-penalized slot ranking, and SQLite transactions |
 | 6 | MCP Apps: `ui://` views | M2 | Three views; `_meta.ui.resourceUri`; a double-iframe sandbox; `callServerTool` from the Register button |
 | 7 | Security | M3 | API keys stored as hashes, 3-layer RBAC, authorize-before-validate, HTTP hardening, prompt-injection defenses |
 | 8 | LLM loop and inspector | M4 | Gemini or the mock; the inspector shows every JSON-RPC message |

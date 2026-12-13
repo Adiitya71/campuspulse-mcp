@@ -22,6 +22,8 @@ jobs:
         run: npm ci
       - name: Lint
         run: npm run lint
+      - name: Type check
+        run: npm run typecheck
       - name: Build (UI bundles, host bundle, typecheck)
         run: npm run build
       - name: Unit, integration, security and UI tests
@@ -34,6 +36,12 @@ jobs:
           npm run test:e2e
       - name: Host UI check (Chromium + WebKit)
         run: npm run test:ui
+      - name: Portal and admin console journeys (Chromium + WebKit)
+        run: npm run test:portal
+      - name: Load test (200 students race for 10 seats, waitlist promotion)
+        run: npm run test:load
+      - name: Compose file is valid (app + Mailpit)
+        run: AUTH_SECRET=ci-only-secret-ci-only-secret-0123456789 docker compose --profile app config -q
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

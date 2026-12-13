@@ -82,7 +82,7 @@ function hookLive(): void {
           });
       });
     if (m.type === 'waitlist') {
-      if (m.position === null) toast('A seat opened up. Check My events.', 'success');
+      if (m.promoted) toast('A seat opened up. Check My events.', 'success');
       [...refreshers].forEach((f) => f());
     }
   });

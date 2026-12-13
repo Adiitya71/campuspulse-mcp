@@ -5,6 +5,7 @@
  *  3. builds the ui:// views and the host bundle if they are missing or older than their sources
  *  4. starts the MCP server (Streamable HTTP) and the host (MCP_TRANSPORT=http) together
  *  5. waits until both answer, then prints the URLs to open. Ctrl+C stops everything.
+ * `--demo` (npm run demo) also prints the demo logins; `--fresh` re-seeds first (wipes local data).
  * Port 5173 is the host web app (served by host/src/server.ts, not a Vite dev server);
  * 5174 is its sandbox proxy; 3001 is the MCP server.
  */
@@ -65,8 +66,10 @@ for (const [port, host, what] of ports) {
 
 // 2. seed
 const keysFile = path.resolve(hostCfg.CAMPUSPULSE_KEYS_FILE);
+const DEMO = process.argv.includes('--demo');
+const FRESH = process.argv.includes('--fresh');
 const keysHavePasswords = fs.existsSync(keysFile) && fs.readFileSync(keysFile, 'utf8').includes('"password"');
-if (!fs.existsSync(server.databasePath) || !keysHavePasswords)
+if (FRESH || !fs.existsSync(server.databasePath) || !keysHavePasswords)
   run('Seeding the database (first run)…', process.execPath, [...tsx, 'scripts/seed.ts']);
 else
   say(
@@ -166,3 +169,24 @@ console.log(`\n${line}
   sent HSTS for localhost, Safari forces https:// there and fails.
   Ctrl+C stops everything.
 ${line}\n`);
+
+if (DEMO) {
+  // Demo logins come from the local, gitignored key file written by the seed. Only emails and passwords are
+  // shown here (never API keys). The admin must set up two-factor on first login: scan the QR code with any
+  // authenticator app; backup codes are shown once.
+  type Seeded = { name: string; email: string; role: string; password?: string };
+  const users = JSON.parse(fs.readFileSync(keysFile, 'utf8')) as Seeded[];
+  const pick = (role: string, n = 0) => users.filter((u) => u.role === role)[n];
+  const rows = [
+    ['Admin (2FA on first login)', pick('admin')],
+    ['Organizer', pick('organizer')],
+    ['Student', pick('student')],
+    ['Second student (for the waitlist demo)', pick('student', 1)],
+  ] as const;
+  console.log('  DEMO LOGINS (local seed data only)  ->  ' + urls.publicUrl + '/login\n');
+  for (const [label, u] of rows)
+    if (u) console.log(`    ${label.padEnd(40)} ${u.email}   ${u.password ?? '(run npm run seed)'}`);
+  console.log(
+    `\n  Script: docs/DEMO.md (5 minutes).  Reset the data any time with: npm run demo -- --fresh\n`,
+  );
+}

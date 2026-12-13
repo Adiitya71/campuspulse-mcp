@@ -6,16 +6,18 @@ Owner: Member 4 (Host, LLM and Testing). Security tests are co-owned by Member 3
 
 | Command | What it runs | Last result (2026-12-11, Node 26.14, macOS) |
 |---|---|---|
-| `npm test` | All vitest suites: unit, integration, security, UI | **126/126 passed** |
-| `npm run test:unit` | Pure logic: weather client, scheduling, policy, keys, errors, host LLM loop, mock date phrases, mock cancel-by-name and create-event, palette matching | 52 passed |
-| `npm run test:integration` | Every tool, resource and prompt through a real MCP `Client` (in-memory transport), plus the three views in jsdom | 50 passed |
-| `npm run test:security` | HTTP auth, RBAC, hardening, injection, secrets, no HSTS/upgrade on http | 24 passed |
+| `npm test` | All vitest suites: unit, integration, security, UI | **256 passed, 1 skipped** (the Mailpit test, needs Docker) |
+| `npm run test:portal` | Portal and admin console in Chromium **and** WebKit: landing, student browse/register/cancel, **waitlist and live promotion**, **QR ticket dialog**, **notification settings that persist**, role guards, organizer create + venue clash + **check-in screen**, admin 2FA login, KPI + operations tiles, approve a request, suspend a user, audit log, every console page | **24/24** |
+| `npm run test:load` | 200 students race for 10 seats over real HTTP, then 190 join the waitlist, then 10 cancel at once; autocannon read throughput | **LOAD TEST: PASS** (about 2,000 req/s locally) |
+| `npm run test:unit` | Pure logic: weather client, scheduling, policy, keys, errors, host LLM loop, mock date phrases, mock cancel-by-name and create-event, palette matching | 78 passed |
+| `npm run test:integration` | Every tool, resource and prompt through a real MCP `Client` (in-memory transport), plus the three views in jsdom | 134 passed (1 skipped) |
+| `npm run test:security` | HTTP auth, RBAC, hardening, injection, secrets, no HSTS/upgrade on http | 44 passed |
 | `npm run smoke` | Starts the real host with the **mock LLM** over **stdio**, then again over **Streamable HTTP**, and runs a scripted conversation | **21/21 checks, SMOKE: PASS** |
 | `npm run test:e2e` | Headless Chromium (Playwright) over the **stdio** transport: real host page, double-iframe sandbox, Register clicked inside the view, bridge traffic, role switch, theme, analytics | **9/9 steps, E2E: PASS** |
-| `npm run test:ui` | Host UI in **Chromium and WebKit** against the MCP server over Streamable HTTP: plain http and gzip; tokens and Inter load; status pill; welcome (name + 4 cards); **⌘K palette by keyboard**; **role switch changes the tools** (pill count, palette, rail); composer keys and slash menu; **keyboard-only registration** (Tab/Enter, focus ring, toast, focus kept); **views render, never "could not render"** (board, detail, analytics); full screen + Esc; step rows and inspector tabs; theme persists; all 23 users; phone layout (bottom tabs, no sideways scroll, dock sheet); **axe (WCAG AA) inside the analytics view, light and dark**; **a failed tool call renders no view card**; **`get_event_details` opens "Event details"**; **chat: cancel by name, create an event, missing fields asked**; **palette "garba" matches only garba**; **settings theme control is one row (desktop and phone)**; **flow: organizer creates an event from chat, a student finds it and registers, "My events" lists it, Cancel removes it, palette entry**; no CSP issues in Chromium's audit; zero navigations, console errors or failed requests; MCP-down banner + Retry; boot banner; sandbox headers; framed from `http://localhost` | **49/49 checks (25 Chromium, 24 WebKit), UI CHECK: PASS** |
+| `npm run test:ui` | Host UI in **Chromium and WebKit** against the MCP server over Streamable HTTP: plain http and gzip; tokens and Inter load; status pill; welcome (name + 4 cards); **⌘K palette by keyboard**; **role switch changes the tools** (pill count, palette, rail); composer keys and slash menu; **keyboard-only registration** (Tab/Enter, focus ring, toast, focus kept); **views render, never "could not render"** (board, detail, analytics); full screen + Esc; step rows and inspector tabs; theme persists; all 23 users; phone layout (bottom tabs, no sideways scroll, dock sheet); **axe (WCAG AA) inside the analytics view, light and dark**; **a failed tool call renders no view card**; **`get_event_details` opens "Event details"**; **chat: cancel by name, create an event, missing fields asked**; **palette "garba" matches only garba**; **settings theme control is one row (desktop and phone)**; **flow: organizer creates an event from chat, a student finds it and registers, "My events" lists it, Cancel removes it, palette entry**; no CSP issues in Chromium's audit; zero navigations, console errors or failed requests; MCP-down banner + Retry; boot banner; sandbox headers; framed from `http://localhost` | **55/55 checks, UI CHECK: PASS** |
 | `npm run test:lighthouse` | Lighthouse on the host page: desktop and mobile × light and dark; fails below 95 in performance, accessibility or best practices | 100 / 100 / 100 in all four runs (dark uses a profile seeded with the app's own theme setting) |
 | `npm run screenshots` | Chromium and WebKit × 1440×900, 1024×768, 390×844 × light and dark, plus welcome, palette, analytics and event-detail scenes → `docs/screenshots/` | 20 images |
-| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 126/126 |
+| `npm run test:report` | Re-runs the suite and regenerates [TEST_RESULTS.md](TEST_RESULTS.md) (every test, status, duration) | 256 passed, 1 skipped |
 
 The full per-test listing from the last real run is in [TEST_RESULTS.md](TEST_RESULTS.md). Regenerate it before the demo.
 
@@ -31,7 +33,7 @@ All "actual" values come from real runs of the commands above.
 
 | # | Area | Test case | Input | Expected | Actual | Status |
 |---|---|---|---|---|---|---|
-| 1 | Protocol | Role-filtered `tools/list` | student vs organizer client | student: 5 tools; organizer: 8 | 5 / 8 | PASS |
+| 1 | Protocol | Role-filtered `tools/list` | student vs organizer client | student: 7 tools; organizer: 13 | 7 / 13 | PASS |
 | 2 | Protocol | Strict input schema | `tools/list` → `create_event.inputSchema` | `additionalProperties:false`, `title.maxLength:120`, `outputSchema` present | as expected | PASS |
 | 3 | Protocol | Resources and prompts filtered by role | student `resources/list`, `prompts/list` | no `campus://audit/recent`, no `plan_event` | as expected | PASS |
 | 4 | search_events | Upcoming events with weather | `{page_size:50}` | ≥40 events, all upcoming; outdoor events have `weather`; 1 API call (cache) | ≥40 events, `fetch.calls = 1` | PASS |
@@ -140,7 +142,7 @@ npm run inspect -- student      # to compare roles
 | Step | Click | Expected |
 |---|---|---|
 | 1 | Open the URL Inspector prints, then **Connect** | Status "Connected"; server `campuspulse 1.0.0`; the instructions text is shown |
-| 2 | **Tools → List Tools** | Organizer: 8 tools. Student: only `search_events`, `get_event_details`, `register_for_event`, `cancel_registration`, `my_registrations` |
+| 2 | **Tools → List Tools** | Organizer: 13 tools. Student: only `search_events`, `get_event_details`, `register_for_event`, `cancel_registration`, `my_registrations`, `join_waitlist`, `leave_waitlist` |
 | 3 | Select `search_events`, set `category = tech`, **Run Tool** | Text "Found N event(s)…" plus `structuredContent.events[]` with `seats_left` |
 | 4 | Look at the `search_events` tool JSON | `_meta.ui.resourceUri = "ui://campuspulse/events.html"` |
 | 5 | `get_event_details` with an outdoor event id (Sports Ground / Central Lawn) | `weather.available: true` with a `summary` (or `false` with a reason if offline) |
@@ -157,3 +159,18 @@ npm run inspect -- student      # to compare roles
 - **Gemini.** The real model was not called here (no API key in this environment). `toFunctionDeclaration`/`toContents` are unit tested; a live check is in [PRESENTATION.md](PRESENTATION.md) §3.
 - **Claude Desktop / VS Code.** Configs are in [CONNECT_HOSTS.md](CONNECT_HOSTS.md); check by hand.
 - **Load or concurrency** beyond the sequential capacity test. SQLite serializes writes (`BEGIN IMMEDIATE`), but there is no load test.
+
+## 3. Version 2 test map (M1 to M6)
+
+| Area | File | What it proves |
+|---|---|---|
+| Accounts | [tests/integration/auth.test.ts](../tests/integration/auth.test.ts) | sign-up, OTP, login, lockout, refresh rotation and reuse detection, CSRF, 2FA, sessions, MCP accepts account tokens |
+| Portal and admin API | [tests/integration/portal.test.ts](../tests/integration/portal.test.ts), [tests/security/portal.test.ts](../tests/security/portal.test.ts) | route guards, organizer approval flow, last-admin rule, suspension, IDOR on registrations and notifications |
+| Event management | [tests/integration/manageEvents.test.ts](../tests/integration/manageEvents.test.ts) | `update_event`, two-step `cancel_event`, owner/admin rules, registrants notified |
+| Waitlist, tickets, outbox | [tests/integration/m5core.test.ts](../tests/integration/m5core.test.ts) | promotion in one transaction, no double promotion, capacity increase promotes, signed tickets (forged, edited, expired), one check-in per person, idempotency keys, optimistic locking, retry with back-off, preferences and quiet hours |
+| M5 over HTTP | [tests/integration/m5api.test.ts](../tests/integration/m5api.test.ts) | waitlist and ticket routes, check-in permissions, recommendations with reasons, .ics and the secret feed, data export, account deletion and purge, `/metrics`, `/readyz`, weather alerts (once per day), live stream delivers only what each user may see |
+| Attacks | [tests/security/attacks.test.ts](../tests/security/attacks.test.ts) | auth bypass (missing, forged, alg=none, expired tokens on every route), role escalation and mass assignment, OTP brute force (lock after 5), token and ticket replay, CSRF, IDOR |
+| Chat | [tests/unit/host.test.ts](../tests/unit/host.test.ts) | mock intents for edit, cancel (with confirmation), waitlist and check-in; agent safety loop (step cap, repeat detection, parallel-call cap, friendly LLM errors, result cap); Gemini adapter with a fake client |
+| Load | [scripts/load-test.ts](../scripts/load-test.ts) | seats never exceed capacity under 200 concurrent registrations; waitlist places unique; promotion exact |
+
+**What was not verified:** real Gemini, real SMS (Twilio) and real SMTP delivery (only fakes and Mailpit-less console output were used), and the camera QR scan (headless browsers have no camera; the page and the manual path are tested, the server-side check is tested with real tokens).

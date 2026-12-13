@@ -69,6 +69,7 @@ export async function startUiStack() {
     brokenHost,
     outbox,
     db: deps.repos.db,
+    mcpBase: mcpUrl.replace(/\/mcp$/, ''),
     users: loadSeededUsers(process.env.CAMPUSPULSE_KEYS_FILE),
     async close(): Promise<void> {
       await host.close();

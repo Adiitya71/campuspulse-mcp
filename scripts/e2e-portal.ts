@@ -10,7 +10,8 @@ import { chromium, webkit, type BrowserContext, type BrowserType, type Page } fr
 import { startUiStack } from './lib/uiStack.js';
 
 const stack = await startUiStack();
-const { host, users, db } = stack;
+const { host, users, db, mcpBase } = stack;
+let fullEvent: { id: number; title: string } | undefined; // made full by the waitlist check, reused by the promotion check
 type U = { id: number; name: string; email: string; role: string; password: string };
 const all = users as unknown as U[];
 const ofRole = (r: string, n = 0) => all.filter((u) => u.role === r)[n]!;
@@ -155,6 +156,7 @@ async function run(type: BrowserType, idx: number): Promise<void> {
           'UPDATE events SET capacity = (SELECT COUNT(*) FROM registrations WHERE event_id = events.id) WHERE id = ?',
         ).run(pick.id);
         const full = pick;
+        fullEvent = pick;
         await p.goto(`${base}/app/browse`);
         await p.fill('input[aria-label="Search events"]', full.title);
         const card = p.locator(`.event-card[data-event-id="${full.id}"]`);
@@ -198,6 +200,39 @@ async function run(type: BrowserType, idx: number): Promise<void> {
         await p.waitForSelector('text=Quiet hours from');
         if (!(await p.locator('label.check:has-text("SMS") input').isChecked()))
           throw new Error('SMS preference was not kept');
+      },
+    );
+
+    await check(
+      'student: on the waitlist, is promoted live when someone else cancels (no reload)',
+      async () => {
+        const full = fullEvent!;
+        await p.goto(`${base}/app/browse`);
+        await p.fill('input[aria-label="Search events"]', full.title);
+        const card = p.locator(`.event-card[data-event-id="${full.id}"]`);
+        await card.locator('button:has-text("Join waitlist")').click();
+        await card.locator('text=Waitlist #1').waitFor();
+        // Another student (a holder of a seat) cancels over the API, like a second browser would.
+        const holder = db
+          .prepare(
+            `SELECT u.email FROM registrations r JOIN users u ON u.id = r.user_id WHERE r.event_id = ? AND u.role = 'student' LIMIT 1`,
+          )
+          .get(full.id) as { email: string } | undefined;
+        const creds = all.find((u) => u.email === holder?.email);
+        if (!creds) throw new Error('no student holds a seat in the full event');
+        const login = await fetch(`${mcpBase}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: base },
+          body: JSON.stringify({ email: creds.email, password: creds.password }),
+        });
+        const { access_token } = (await login.json()) as { access_token: string };
+        const out = await fetch(`${mcpBase}/api/events/${full.id}/registration`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${access_token}`, Origin: base },
+        });
+        if (!out.ok) throw new Error(`cancel answered ${out.status}`);
+        await card.locator('text=You are registered').waitFor({ timeout: 15_000 }); // pushed by the live stream
+        await p.waitForSelector('.toast:has-text("A seat opened up")');
       },
     );
 

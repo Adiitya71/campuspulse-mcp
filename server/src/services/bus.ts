@@ -5,7 +5,7 @@
  */
 export type LiveEvent =
   | { type: 'seats'; event_id: number; seats_left: number; waitlist: number }
-  | { type: 'waitlist'; user_id: number; event_id: number; position: number | null }
+  | { type: 'waitlist'; user_id: number; event_id: number; position: number | null; promoted?: boolean }
   | { type: 'notification'; user_id: number; unread: number }
   | { type: 'checkin'; event_id: number; checked_in: number };
 

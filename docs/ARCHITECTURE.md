@@ -29,7 +29,7 @@ flowchart TB
 
   subgraph Server["CampusPulse MCP server (server/src)"]
     Factory["createServer(deps, principal)<br/>role-filtered lists"]
-    Tools["8 tools"]
+    Tools["13 tools"]
     Res["4 resources + 3 ui:// resources"]
     Prompts["2 prompts"]
     Auth["API key → Principal → POLICY"]
@@ -225,3 +225,51 @@ layout adds the `theme-admin` accent and a dark side menu.
 | `portal/eventsService.ts` | create/edit/cancel written once, used by the `create_event` tool, the form and the admin console |
 | `portal/notifier.ts`, `roleRequests.ts`, `settings.ts` | notifications (+ email), organizer approval flow, runtime settings |
 | `db/migrations/002_portal.sql` | `notifications`, `role_requests`, `settings`, `events.cancelled_at` |
+
+## Version 2 components (M3 to M6)
+
+```mermaid
+flowchart TB
+  subgraph Browser
+    Portal["Portal / Admin pages"]
+    Chat["Chat host + agent loop (limits, timeouts)"]
+    Views["ui:// views (sandboxed iframes)"]
+  end
+  subgraph Server["Express :3001"]
+    Auth["/auth accounts"]
+    Api["/api REST (bearer)"]
+    Mcp["/mcp tools (RBAC filtered)"]
+    Ops["/healthz /readyz /metrics /calendar"]
+  end
+  subgraph Services["services (written once)"]
+    Events["eventsService (create/update/cancel, versioned)"]
+    Wait["waitlist (promote in the cancel transaction)"]
+    Tick["tickets (HMAC) + check-in"]
+    Notif["notifier -> outbox (retry, quiet hours)"]
+    Bus["LiveBus (SSE)"]
+    Jobs["jobs: outbox, reminders, weather alerts, purge"]
+  end
+  DB[("SQLite: 23 tables, WAL")]
+  Portal --> Auth & Api
+  Portal -. SSE .-> Api
+  Chat --> Mcp
+  Chat --> Views
+  Api & Mcp --> Events & Wait & Tick
+  Events & Wait --> Notif --> Bus
+  Events & Wait & Tick & Notif & Jobs --> DB
+```
+
+| Service (`server/src/services/`) | Role |
+| --- | --- |
+| `waitlist.ts` | join, leave, position, promotion inside the cancel/capacity transaction (`BEGIN IMMEDIATE`) |
+| `tickets.ts` | `v1.<payload>.<hmac>` tokens, QR SVG, check-in with a primary key against double scans |
+| `outbox.ts` | queued email/SMS, back-off 30 s doubling to 1 h, 6 attempts, then `dead` |
+| `bus.ts` | in-process publish/subscribe behind `/api/stream`; each subscriber only gets what they may see |
+| `recommendations.ts`, `calendar.ts`, `weatherAlerts.ts`, `privacy.ts`, `jobs.ts` | suggestions with reasons, .ics and feed, once-a-day alerts, export/delete/purge, schedulers |
+
+Other M5/M6 files: `db/migrations/003_m5.sql`, `portal/liveRoutes.ts`, `lib/metrics.ts`, `lib/logger.ts` (PII masking),
+`tests/security/attacks.test.ts`, `scripts/load-test.ts`, `scripts/dev-all.ts` (`--demo`, `--fresh`).
+
+Routes added after M3: waitlist, ticket, preferences, recommendations, calendar, export/delete and `/stream`
+under `/api` (members); check-in under `/api/events/:id/check-in` (organizers); `/metrics` under `/api/admin`;
+`/readyz`, `/metrics` and `/calendar/:token.ics` at the root. The full table is in [API.md](API.md).

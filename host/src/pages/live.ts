@@ -11,7 +11,7 @@ import { apiOrigin } from './kit.js';
 export type LiveEvent =
   | { type: 'hello'; unread: number }
   | { type: 'seats'; event_id: number; seats_left: number; waitlist: number }
-  | { type: 'waitlist'; event_id: number; position: number | null }
+  | { type: 'waitlist'; event_id: number; position: number | null; promoted?: boolean }
   | { type: 'notification'; unread: number }
   | { type: 'checkin'; event_id: number; checked_in: number };
 

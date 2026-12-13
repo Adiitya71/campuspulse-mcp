@@ -236,3 +236,34 @@ convenience; **every** call is checked again on the server.
 | Role escalation through sign-up | `role_request` is only a request; the sign-up schema rejects `role` | none |
 | Organizer reads another organizer's attendees | ownership check in route and service | admins can read all (by design, audited) |
 | Malicious text in titles shown to others | text is rendered with `textContent` only (no `innerHTML` anywhere in the pages) | none |
+
+## M5 and M6 additions
+
+| Control | Where | Guarantee |
+| --- | --- | --- |
+| Signed tickets | `services/tickets.ts` | HMAC-SHA256 over event, user, expiry; compared in constant time; forged, edited, expired and other-event tokens are refused |
+| Check-in replay | `checkins` primary key (event, user) | a second scan cannot succeed, even in a race |
+| Idempotency keys | `defineTool.ts`, `idempotency` table | a retried write returns the first result; same key with different arguments is refused |
+| Optimistic locking | `events.version`, `expected_version` | two editors cannot silently overwrite each other |
+| Waitlist promotion | same IMMEDIATE transaction as the cancel | no double promotion, seats never negative (load-tested: 200 racers, 10 seats) |
+| Outbox | `services/outbox.ts` | failures retry with back-off then stop at `dead`; quiet hours defer email/SMS only |
+| Live stream | `GET /api/stream` | bearer header only (no token in URLs); events are filtered per user |
+| Calendar feed | `/calendar/:token.ics` | 256-bit random token, only the hash is stored, revocable |
+| Privacy | `/api/me/export`, `DELETE /api/me` | deletion needs password plus typed DELETE; soft delete, purge after 30 days |
+| Metrics | `/metrics` | loopback only, or `METRICS_TOKEN`; no labels with user data |
+| Log hygiene | `lib/logger.ts` `maskPiiText` | emails and phone numbers masked in logs |
+
+### Attack tests ([`tests/security/attacks.test.ts`](../tests/security/attacks.test.ts), 15 cases)
+
+| Attack | What the test does | Expected |
+| --- | --- | --- |
+| Auth bypass | no, forged, `alg: none`, expired token on every route family | 401 |
+| Role escalation | student calls organizer/admin routes and tools; sign-up with `role`; mass assignment | 403 or 400, nothing changed |
+| OTP brute force | wrong codes until the limit, then the right code | locked after 5 tries |
+| Token replay | reuse a rotated refresh token; reuse a ticket | family revoked; second check-in refused |
+| CSRF | refresh without the header, with a foreign Origin | refused |
+| IDOR | read or cancel another user's registration, session, ticket, notification | 404 or 403 |
+
+**Not verified:** real SMS and email providers, and Gemini behaviour under real prompt-injection attempts (only the
+mock and the fake-client tests were run). Metrics and SSE are single-process; a multi-instance deployment needs a
+shared bus and a shared rate-limit store.

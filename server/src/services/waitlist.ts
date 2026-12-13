@@ -150,6 +150,13 @@ export function promoteWaitlist(deps: AppDeps, eventId: number): number[] {
       sms: true,
     });
     promoted.push(next.user_id);
+    deps.bus.publish({
+      type: 'waitlist',
+      user_id: next.user_id,
+      event_id: eventId,
+      position: null,
+      promoted: true,
+    });
     free--;
   }
   return promoted;

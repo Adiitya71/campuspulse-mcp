@@ -21,7 +21,7 @@ enforces capacity.
 
 **In scope:**
 - One MCP server with:
-  - 8 tools, 4 resources and 2 prompts.
+  - 13 tools, 4 resources and 2 prompts.
   - 3 `ui://` views.
   - stdio and Streamable HTTP transports.
   - API-key authentication with 3 roles.
@@ -94,7 +94,7 @@ Milestones M0 to M7 were built and checked in order. The commit history mirrors 
 |---|---|---|
 | M0 | Scaffold, tooling, git | `npm install`, lint and typecheck are clean |
 | M1 | DB schema, seed, repositories, weather service | Unit tests pass; the seed reports its counts |
-| M2 | 8 tools, 4 resources, 2 prompts over stdio | Integration tests through an in-memory MCP client |
+| M2 | 13 tools, 4 resources, 2 prompts over stdio | Integration tests through an in-memory MCP client |
 | M3 | 3 `ui://` views | Views render in jsdom with a real AppBridge; `callServerTool` works |
 | M4 | Streamable HTTP, API keys, RBAC, rate limits | Security tests and curl checks |
 | M5 | Web host, LLM loop, sandbox proxy, inspector | Smoke run and browser e2e |

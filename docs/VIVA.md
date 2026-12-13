@@ -368,3 +368,102 @@ For each, describe the symptom, the root cause, the fix and the regression test.
 **E10. What does CI run?** [`ci.yml`](../.github/workflows/ci.yml): install, lint, build, tests, smoke
 ([`:30`](../.github/workflows/ci.yml#L30)), browser e2e with screenshots uploaded, and a Docker job that
 builds the image and probes `/healthz` and the 401.
+
+---
+
+# Version 2 questions (M1 to M6): 20 more per role
+
+With the 10 existing questions in each part, every role now has **30**. Answers are short on purpose; the file
+links name where to look.
+
+## Part B2: Member 1, MCP Server and Data (B11 to B30)
+
+**B11. What did migration 003 add?** Waitlist, check-ins, notification prefs, outbox, idempotency keys, calendar tokens, weather alerts, `events.version` and `accounts.deleted_at`. The suite checks the table count (23).
+**B12. How does a cancel promote the waitlist safely?** Cancel and promotion run in one `BEGIN IMMEDIATE` transaction, so two cancels cannot promote the same person or fill a seat twice.
+**B13. Why IMMEDIATE and not DEFERRED?** It takes the write lock at the start; a deferred transaction could read a stale seat count and then fail to upgrade.
+**B14. How are seats kept from going negative?** Capacity is checked inside the same transaction as the insert; the load test sends 200 racers at 10 seats.
+**B15. What is an idempotency key?** A client-chosen key per user and tool; the same key and arguments return the first result, different arguments are refused (args hash).
+**B16. Why not make every tool idempotent automatically?** Some calls are legitimately repeatable (search); only writes opt in, and the key is optional.
+**B17. How does optimistic locking work?** `update_event` sends `expected_version`; the `UPDATE ... WHERE version = ?` changes zero rows if someone else saved first, and the caller gets a conflict.
+**B18. How is the two-step `cancel_event` built?** First call returns a preview and the number of people affected; only a second call with confirmation cancels and notifies.
+**B19. What does `eventsService.ts` buy us?** The tool, the REST route and the admin console share one implementation of create, update and cancel, so rules cannot drift.
+**B20. How do ticket tokens work?** `v1.<base64(event:user:exp)>.<HMAC>`; the server recomputes and compares in constant time.
+**B21. Why does check-in use a primary key?** `(event, user)` as primary key makes the database reject a second scan, even under a race.
+**B22. How does the outbox retry?** Starts at 30 s, doubles, caps at 1 h, 6 attempts, then marks `dead`; the job picks up due rows.
+**B23. What are quiet hours?** A per-user window that defers email and SMS only; in-app notifications are always immediate.
+**B24. How are recommendations explained?** Each suggestion carries a reason (category you attended, same venue, time that fits); no hidden scoring.
+**B25. How is the calendar feed protected?** A random token in the URL; only its hash is stored; revoking deletes it.
+**B26. What happens when an account is deleted?** Soft delete first (login blocked), data purged after 30 days by a job; export is available before that.
+**B27. What does `/metrics` expose?** Request counts and latency, tool-call counts; guarded by loopback or `METRICS_TOKEN`.
+**B28. How is `tools/list` filtered by role?** The `POLICY` table maps each tool to roles; students see 7 of 13, and `tools/call` re-checks the same table.
+**B29. What breaks if two organizers book one venue?** The venue clash check runs in the create/update transaction and returns a typed conflict.
+**B30. What is not verified in your area?** Real SMTP/SMS delivery and multi-process deployment (the bus and rate limits are in-process).
+
+## Part C2: Member 2, UI and MCP Apps (C11 to C30)
+
+**C11. What pages did M3 add to the host?** Landing, login/sign-up, profile, the portal (browse, my events, tickets, notifications, organizer pages) and the admin console.
+**C12. Why are the pages in the host and not in views?** Views are small `ui://` cards inside chat; full pages need routing, forms and long-lived state.
+**C13. How is the CSP kept strict?** Hashed inline scripts only and no inline `style=` attributes (`style-src 'self'`), so injected markup cannot style or script.
+**C14. Why `textContent` and never `innerHTML`?** User-written titles are shown to other users; this removes the stored-XSS path.
+**C15. How does the live seat count work?** The page opens `/api/stream` with fetch and a bearer header and updates cards on `seats` events; it reconnects with back-off.
+**C16. Why not `EventSource`?** It cannot send an Authorization header, and tokens in URLs leak into logs.
+**C17. What was the browse-page race and the fix?** A slow earlier list response overwrote a newer one; a sequence number now drops stale responses.
+**C18. How does the ticket dialog get its QR?** The server returns an SVG made by the `qrcode` package from the signed token; the page inserts it as an image, not as markup.
+**C19. Can the camera scan be tested?** Not headless. The scan page has a manual paste path that is tested; the camera path is not verified.
+**C20. How does the view show a Join waitlist button?** When a full event is shown, the view calls the `join_waitlist` tool through the bridge.
+**C21. What are the sandbox rules for views?** Double iframe, separate origin :5174, `sandbox` attribute, no network from the view; messages go through the bridge only.
+**C22. How did you fix "no view card on errors"?** The host renders an error card with the request id when a tool result is an error, instead of dropping the view.
+**C23. How is the right view chosen per tool?** Each tool's `_meta.ui.resourceUri` names its view; the host reads it from `tools/list`.
+**C24. How does the settings page keep a consistent layout?** One shared settings shell and form kit for profile, security, notifications and calendar.
+**C25. How are guards done in the browser?** Anonymous users redirect to `/login?next=`; non-admins see a 403 screen. The server repeats every check.
+**C26. How do you avoid layout shift for toasts?** Toasts live in a fixed region and are announced with `aria-live`.
+**C27. What accessibility work was done?** Labels on inputs, keyboard-operable dialogs, focus return, contrast from tokens, `aria-live` for live updates.
+**C28. What is the bundle budget?** The build fails if a view exceeds 60 kB gzipped; the host is about 67 kB.
+**C29. How does dark/admin theming work?** Tokens in CSS variables; `theme-admin` swaps the accent and the side menu.
+**C30. What would break in WebKit on `localhost`?** Sessions are lost on reload; demos use `127.0.0.1`.
+
+## Part D2: Member 3, Security, Auth and Deployment (D11 to D30)
+
+**D11. How are passwords stored?** argon2id with per-password salt; parameters in config.
+**D12. Why 15-minute access tokens plus a refresh cookie?** A stolen access token dies quickly; the refresh token is httpOnly and rotates on each use.
+**D13. What is refresh-token reuse detection?** Presenting an old refresh token revokes the whole session family.
+**D14. How is CSRF handled for the cookie flow?** Origin check plus an HMAC token in a header; `/api` never accepts cookies at all.
+**D15. How do OTPs resist brute force?** Hashed, 10-minute life, 5 tries, then locked; the attack test proves the right code fails after lockout.
+**D16. How do you avoid account enumeration?** Sign-up, forgot-password and login give identical answers whether the email exists.
+**D17. Why is 2FA mandatory for admins?** The role is the most powerful; `requireAdmin` needs the role **and** a 2FA-complete session.
+**D18. Where is the role read from?** The database on every request, never from the token body, so a demotion works immediately.
+**D19. What is `alg: none` and how are you safe?** An unsigned JWT; verification is pinned to HS256 and `typ` is checked.
+**D20. How does mass assignment fail?** zod `.strict()` rejects unknown fields such as `role` or `status`.
+**D21. How is IDOR prevented by construction?** No route takes a user id for member data; queries use the caller's id from the token.
+**D22. What does the attack test file cover?** Auth bypass, role escalation, OTP brute force, token replay, CSRF, IDOR (15 cases).
+**D23. What stops a metrics leak?** Loopback only, or a bearer `METRICS_TOKEN`, and no user data in labels.
+**D24. How are secrets handled?** Only in `.env` (gitignored); `.env.example` has placeholders; auth secret file and key files are gitignored.
+**D25. What does the docker-compose file run?** The app and Mailpit (a fake SMTP inbox) under a profile; CI validates it with `docker compose config`. Not run end to end here.
+**D26. What does CI run?** Lint, type check, unit/integration/security tests, portal e2e, the load test, build, Docker job.
+**D27. How are logs kept free of PII?** `maskPiiText` masks emails and phone numbers; request ids tie a report to a line.
+**D28. What is CSV formula injection?** Cells starting `= + - @` run as formulas in spreadsheets; `csvCell` prefixes a quote.
+**D29. What is the biggest known weakness?** Single-process state (rate limits, bus); scaling out needs shared stores. OAuth is documented but not built.
+**D30. What is not verified?** Real email/SMS providers and a production TLS setup.
+
+## Part E2: Member 4, Host, LLM and Testing (E11 to E30)
+
+**E11. What are the agent loop limits?** 30 s per LLM call, 20 s per tool, 90 s per turn, 4 calls per step, a call repeated twice is stopped, results capped at 200,000 characters.
+**E12. Why cap repeated calls?** A confused model can loop on one call; the cap ends it with a clear message.
+**E13. What does `friendlyLlmError` do?** Turns quota, timeout and network errors into readable messages without leaking provider internals.
+**E14. What does the mock handle now?** Search, register, cancel, edit and cancel events (with confirmation), waitlist and check-in; deterministic and offline.
+**E15. What is the Gemini timeout and how is it tested?** `GEMINI_TIMEOUT_MS` (25 s); tests inject a fake client that never resolves.
+**E16. What bug did the result cap cause?** A tighter cap truncated results and the browser cancel flow silently failed; the cap was raised and arrays are sliced, not strings.
+**E17. How many tests are there?** 256 passed, 1 skipped (Mailpit, needs Docker): 78 unit, 134 integration, 44 security; plus browser suites.
+**E18. What does the load test prove?** 200 users racing for 10 seats: exactly 10 succeed, 190 waitlisted with unique places, then 10 simultaneous cancels promote exactly 10.
+**E19. Why autocannon?** One npm dev dependency, no global install, works from the same script as the race.
+**E20. Why do browser tests need a host rebuild?** They serve `dist`; a stale build once hid a real fix.
+**E21. How are time-dependent tests made reliable?** A fake clock; log in after moving it because tokens last 15 minutes.
+**E22. What does `test:portal` cover?** Sign-up to admin console in Chromium and WebKit: register, waitlist promotion, ticket, settings, check-in, role guards.
+**E23. Why did the e2e selectors fail before?** `.badge` matched other elements and the register card selector was too broad; they are scoped now.
+**E24. How is the live promotion tested end to end?** Two browser contexts; cancel in one, assert the toast and ticket in the other.
+**E25. What did ECONNRESET in the load test teach?** The listen backlog was too small for 200 simultaneous connects; it is now 1024, with retry only on connect errors.
+**E26. How do tests avoid leaking secrets?** Seeds and keys are generated locally and gitignored; tests print no keys or OTPs.
+**E27. What is `npm run demo`?** Seeds, starts server, sandbox and host, prints demo logins and URLs (never API keys); `--fresh` re-seeds.
+**E28. How is the test report produced?** `npm run test:report` regenerates `docs/TEST_RESULTS.md` from real runs.
+**E29. What is a flaky-test policy here?** Fix the cause (races, stale builds, clocks); no retries to hide failures.
+**E30. What is not verified?** Real Gemini calls, real SMS/SMTP, the camera scan, and Docker/Mailpit.
