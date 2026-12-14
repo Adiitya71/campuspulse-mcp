@@ -247,7 +247,7 @@ convenience; **every** call is checked again on the server.
 | Optimistic locking | `events.version`, `expected_version` | two editors cannot silently overwrite each other |
 | Waitlist promotion | same IMMEDIATE transaction as the cancel | no double promotion, seats never negative (load-tested: 200 racers, 10 seats) |
 | Outbox | `services/outbox.ts` | failures retry with back-off then stop at `dead`; quiet hours defer email/SMS only |
-| Live stream | `GET /api/stream` | bearer header only (no token in URLs); events are filtered per user |
+| Live stream | `GET /api/stream` | bearer header only (no token in URLs); waitlist and notification events go only to their own user, check-in counts only to organizers and admins, seat counts to everyone signed in; a per-user cap on open streams |
 | Calendar feed | `/calendar/:token.ics` | 256-bit random token, only the hash is stored, revocable |
 | Privacy | `/api/me/export`, `DELETE /api/me` | deletion needs password plus typed DELETE; soft delete, purge after 30 days |
 | Metrics | `/metrics` | loopback only, or `METRICS_TOKEN`; no labels with user data |
@@ -257,12 +257,12 @@ convenience; **every** call is checked again on the server.
 
 | Attack | What the test does | Expected |
 | --- | --- | --- |
-| Auth bypass | no, forged, `alg: none`, expired token on every route family | 401 |
-| Role escalation | student calls organizer/admin routes and tools; sign-up with `role`; mass assignment | 403 or 400, nothing changed |
-| OTP brute force | wrong codes until the limit, then the right code | locked after 5 tries |
-| Token replay | reuse a rotated refresh token; reuse a ticket | family revoked; second check-in refused |
-| CSRF | refresh without the header, with a foreign Origin | refused |
-| IDOR | read or cancel another user's registration, session, ticket, notification | 404 or 403 |
+| Auth bypass | every `/api` route with a missing, malformed, forged, unsigned or expired token; an API key, a refresh cookie or a basic-auth header used as a login for `/api`; a suspended or deleted account using a token it already holds | 401 |
+| Role escalation | a student and an organizer call everything above their role; mass assignment (`role`, `id`, owner, `status` in bodies); a student calls organizer tools by name through MCP | 403 or 400, nothing changed |
+| OTP brute force | wrong codes until the limit, then the right code; a flood of guesses across many codes from one IP | locked after 5 tries; per-IP limit answers 429 |
+| Token replay | a captured access token after logout-everywhere (password change); a ticket scanned twice or at another event; one user replaying another user's idempotency key | refused or isolated per user |
+| CSRF | state-changing `/api` calls without the bearer header; cookie flows with a foreign Origin or a missing or wrong CSRF token | refused |
+| IDOR | notifications, registrations, waitlist, tickets and exports are the caller's own only; an organizer edits, cancels, scans or lists attendees of another organizer's event | 403 or 404 |
 
 **Not verified:** real SMS and email providers, and Gemini behaviour under real prompt-injection attempts (only the
 mock and the fake-client tests were run). Metrics and SSE are single-process; a multi-instance deployment needs a

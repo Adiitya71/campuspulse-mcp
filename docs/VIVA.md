@@ -1,469 +1,242 @@
 # Viva preparation
 
-Each answer is short enough to say out loud, and points at the code that proves it. Links are
-`file:line` in this repository. If you change a file, re-check the line numbers. `npm run lint` does not
-catch stale ones.
+Three members, each with **30 role questions**, plus 15 shared questions everyone must answer. Each answer is short
+enough to say out loud and names the file and function that prove it. Links point at files, not line numbers
+(line numbers went stale as the code grew); open the file and search for the function name.
 
-**How to practice:** read the question, answer without looking, then open the linked line and explain
-it on screen. Examiners like "let me show you", followed by the actual code.
+**Checked:** every answer here was re-read against the code on 2026-12-14 (Node 26, branch `v2`, 256 vitest tests
+passing). Where something is *not* verified (real Gemini, real SMS and SMTP, Docker, the camera QR scan), the
+answer says so. Roles: **Member 1** backend and MCP server lead, **Member 2** host app and AI lead,
+**Member 3** app screens, testing and presentation lead ([TEAM.md](TEAM.md)).
+
+**How to practice:** read the question, answer without looking, then open the file and show it. Examiners like
+"let me show you".
 
 ---
 
-## Part A: Shared questions (every member must answer these)
+## Part A: Shared questions (every member)
 
 **A1. What are the host, the client and the server in MCP, and which is which in CampusPulse?**
-- The **host** is the application the user talks to. It owns the LLM and the UI. Ours is the web host
-  in `host/`; Claude Desktop and VS Code are other hosts.
-- A **client** lives inside the host and holds one connection to one server. We keep one client per role
-  in [`McpConnections`](../host/src/mcpClient.ts#L113).
-- The **server** exposes tools, resources and prompts. It knows nothing about the LLM. Ours is built in
-  [`createServer`](../server/src/createServer.ts#L78).
+- The **host** is the app the user talks to; it owns the LLM and the UI. Ours is `host/` (Claude Desktop and VS Code are other hosts).
+- A **client** sits inside the host and holds one connection to one server. Ours keeps one connection **per user** (demo user or logged-in account), at most 6 open, least recently used closed: [`McpConnections`](../host/src/mcpClient.ts).
+- The **server** exposes tools, resources and prompts and knows nothing about the LLM: [`createServer`](../server/src/createServer.ts).
 
-**A2. What protocol does MCP use on the wire?**
-JSON-RPC 2.0: requests with `id`, responses with `result` or `error`, and notifications without `id`.
-You can see every message live in the inspector panel, which is fed by
-[`InspectingTransport`](../host/src/mcpClient.ts#L34).
+**A2. What protocol does MCP use on the wire?** JSON-RPC 2.0: requests with an `id`, responses with `result` or `error`, notifications without an `id`. The inspector panel shows every message, fed by `InspectingTransport` in [`mcpClient.ts`](../host/src/mcpClient.ts).
 
-**A3. What happens during initialization? What is capability negotiation?**
-1. The client sends `initialize` with its protocol version, capabilities and `clientInfo`.
-2. The server answers with its capabilities (`tools`, `resources`, `prompts`) and `serverInfo`
-   ([`SERVER_INFO`](../server/src/createServer.ts#L15)).
-3. The client sends `notifications/initialized`.
+**A3. What happens at initialization?** The client sends `initialize` (protocol version, capabilities, client info), the server answers with its capabilities and `SERVER_INFO` ([`createServer.ts`](../server/src/createServer.ts)), the client sends `notifications/initialized`. After that each side uses only what the other declared. Inside a view, MCP Apps repeats this between the view and the host's `AppBridge`.
 
-After that, each side only uses features the other side declared. MCP Apps negotiates again inside the
-iframe: the view sends `ui/initialize` to the AppBridge.
+**A4. Tools vs resources vs prompts?** Tools are model-controlled actions with typed input (`search_events`). Resources are application-controlled read-only data by URI (`campus://venues`, `campus://events/{id}`, and the `ui://` views). Prompts are user-picked templates (`plan_event`, `weekly_digest` in [`prompts.ts`](../server/src/prompts/prompts.ts)).
 
-**A4. Tools vs resources vs prompts?**
+**A5. Which transports, and why both?** **stdio** for local hosts: no network surface; the key comes from the `CAMPUSPULSE_API_KEY` environment variable ([`index.stdio.ts`](../server/src/index.stdio.ts)). **Streamable HTTP** for a deployed server: stateless, checks a Bearer credential on every request ([`http/app.ts`](../server/src/http/app.ts), [`httpAuth.ts`](../server/src/auth/httpAuth.ts)). Comparison: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-| Primitive | Controlled by | Examples |
-|---|---|---|
-| **Tools** | the model | Actions or queries with typed input: `search_events`, `create_event` |
-| **Resources** | the application | Read-only data addressed by URI: `campus://venues`, `campus://events/{id}`, and the `ui://` views |
-| **Prompts** | the user | Reusable templates the user picks: `plan_event`, `weekly_digest` ([`prompts.ts:19`](../server/src/prompts/prompts.ts#L19)) |
+**A6. Why can't a stdio server `console.log`?** stdout is the protocol channel; stray text corrupts the JSON-RPC stream. The logger writes JSON lines to stderr ([`logger.ts`](../server/src/lib/logger.ts)).
 
-**A5. Which transports do you support, and why both?**
-- **stdio** is for local hosts (Claude Desktop, VS Code, Inspector, and our host's default). There is no
-  network surface, and the key is checked once at startup ([`index.stdio.ts:18`](../server/src/index.stdio.ts#L18)).
-- **Streamable HTTP** is for a deployed, shared server. It runs stateless and checks a Bearer key on
-  every request ([`app.ts:89`](../server/src/http/app.ts#L89)).
+**A7. What is a `ui://` resource and how does a tool point to it?** An HTML resource with MIME `text/html;profile=mcp-app` registered in [`uiResources.ts`](../server/src/resources/uiResources.ts). A tool links to it with `_meta.ui.resourceUri`, set by `registerAppTool` in [`defineTool.ts`](../server/src/tools/defineTool.ts). The host reads the link, fetches the resource, renders it sandboxed, then sends it the tool input and result.
 
-The comparison table is in [ARCHITECTURE.md](ARCHITECTURE.md#transports-stdio-vs-streamable-http).
+**A8. How is the UI sandboxed?** Two iframes: a proxy on another origin (port 5174, [`sandbox.html`](../host/public/sandbox.html)), and inside it a `srcdoc` iframe whose `sandbox` attribute always contains `allow-scripts` and never `allow-same-origin` (only a few extra tokens such as `allow-forms` are permitted), so the view's origin is opaque (`null`). The proxy relays messages only from the host origin.
 
-**A6. Why can't a stdio server print logs with `console.log`?**
-stdout *is* the protocol channel, so any stray text corrupts the JSON-RPC stream. Our logger writes JSON
-lines to stderr ([`logger.ts:13`](../server/src/lib/logger.ts#L13)).
+**A9. How does a button inside a view call the server?** The view calls `app.callServerTool(...)` (see [`ui/src/events/main.ts`](../ui/src/events/main.ts)), which sends `tools/call` over postMessage. The host's `AppBridge` handles it in `oncalltool` ([`bridge/views.ts`](../host/src/bridge/views.ts)) and POSTs `/api/tool-call` ([`host/src/server.ts`](../host/src/server.ts)), which forwards it through that user's MCP connection. The same auth, role policy, validation and audit run as for a model-initiated call.
 
-**A7. What is a `ui://` resource, and how does a tool point to it?**
-- It is an HTML resource with MIME type `text/html;profile=mcp-app`
-  ([`uiResources.ts:50`](../server/src/resources/uiResources.ts#L50)).
-- A tool links to it with `_meta.ui.resourceUri`, which `registerAppTool` sets
-  ([`defineTool.ts:135`](../server/src/tools/defineTool.ts#L135)).
-- The host reads the link, fetches the resource, renders it sandboxed, and then sends it the tool's input
-  and result.
+**A10. Walk me through one request end to end.** The message reaches `runTurn` ([`agent.ts`](../host/src/agent.ts)); the model picks a tool; the connection sends `tools/call`; the server authenticates (API key or access token), checks the policy **before** validation, validates with zod, runs the service and the DB, writes the audit row, and returns `content` plus `structuredContent`; the result goes back to the model and the linked `ui://` view is rendered. Diagram: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**A8. How is the UI sandboxed?** There are two iframes:
-1. A proxy on a different origin, port 5174 ([`sandbox.html`](../host/public/sandbox.html)).
-2. Inside it, a `srcdoc` iframe with `sandbox="allow-scripts"` and no `allow-same-origin`
-   ([`sandbox.html:91`](../host/public/sandbox.html#L91)).
+**A11. How does role-based tool visibility work?** All tools are registered; a middleware on `tools/list`, `resources/list` and `prompts/list` removes what the role may not use ([`createServer.ts`](../server/src/createServer.ts)), driven by the `POLICY` table ([`policy.ts`](../server/src/auth/policy.ts)). Handlers re-check. A student sees **7 of 13** tools; organizers and admins see all 13.
 
-The view's origin is `null`, so it cannot touch the host's DOM, cookies or storage. It can only send
-postMessage JSON-RPC, and the proxy checks message origins ([`sandbox.html:99`](../host/public/sandbox.html#L99)).
+**A12. What makes it LLM-driven and not hardcoded?** MCP tools are converted to function declarations ([`gemini.ts`](../host/src/llm/gemini.ts)); the model chooses; we execute and loop up to `MAX_STEPS` = 6 ([`agent.ts`](../host/src/agent.ts)). The mock provider replaces only the model's decision; all MCP traffic is real.
 
-**A9. How does a button inside the view call the server?**
-- The view calls `app.callServerTool(...)` ([`events/main.ts:109`](../ui/src/events/main.ts#L109)). That
-  sends `tools/call` over postMessage.
-- The host's AppBridge receives it in `oncalltool` ([`web.ts:199`](../host/src/bridge/web.ts#L199)) and
-  POSTs to `/api/tool-call`.
-- The host server forwards it through that role's MCP client ([`server.ts:151`](../host/src/server.ts#L151)).
-- The same auth, policy, validation and audit run as for a model-initiated call.
+**A13. What external API do you use and what if it fails?** Open-Meteo in [`WeatherService`](../server/src/services/weather.ts): 5 s timeout per attempt, one retry with backoff, 10-minute cache, zod validation. On failure the tool still succeeds with `weather: { available: false, reason }`.
 
-**A10. Walk me through one request end to end.** Use the sequence diagram in
-[ARCHITECTURE.md](ARCHITECTURE.md#one-full-flow-sequence):
-1. The user's message reaches [`runTurn`](../host/src/agent.ts#L50).
-2. The LLM picks a tool, and the client sends `tools/call`.
-3. On the server: auth, then the policy check ([`defineTool.ts:104`](../server/src/tools/defineTool.ts#L104)),
-   zod validation, the DB, and the weather API.
-4. The result goes back to the LLM, and the UI resource is rendered.
+**A14. How do you handle errors?** Typed `AppError` codes ([`errors.ts`](../server/src/lib/errors.ts)); tool errors become `isError: true` results with `{ code, message, requestId }` (`toToolError`) so the model can recover; unknown exceptions become a generic message plus a request id; no stack traces leave the server; resources and prompts use JSON-RPC errors (`toProtocolError`). The REST API returns the same shape with `X-Request-Id`.
 
-**A11. How does role-based tool visibility work?** All tools are registered. A middleware on the `*/list`
-methods removes what the role may not use ([`createServer.ts:55`](../server/src/createServer.ts#L55)),
-based on [`POLICY`](../server/src/auth/policy.ts#L11). Handlers also re-check. A student sees 5 tools; an
-organizer sees 6.
-
-**A12. What makes the LLM part "LLM-driven tool use" and not hardcoded?**
-- MCP tools are converted to function declarations ([`gemini.ts:5`](../host/src/llm/gemini.ts#L5)). The
-  model chooses which to call.
-- We execute the calls and loop up to `MAX_STEPS` ([`agent.ts:5`](../host/src/agent.ts#L5)).
-- The mock provider only replaces the model's decision. All MCP traffic is real.
-
-**A13. What external API do you use, and what if it fails?** Open-Meteo, in
-[`WeatherService`](../server/src/services/weather.ts#L59):
-- 5 s timeout ([`:120`](../server/src/services/weather.ts#L120)).
-- 1 retry with backoff ([`:118`](../server/src/services/weather.ts#L118)).
-- 10-minute cache ([`:133`](../server/src/services/weather.ts#L133)).
-- zod validation ([`:19`](../server/src/services/weather.ts#L19)).
-
-On failure the tool still succeeds and returns `weather: {available: false, reason}`.
-
-**A14. How do you handle errors?**
-- Typed [`AppError`](../server/src/lib/errors.ts#L9) codes.
-- Tool errors become `isError: true` results with a structured `{code, message, requestId}`
-  ([`toToolError`](../server/src/lib/errors.ts#L56)), so the model can recover.
-- Unknown exceptions become a generic message plus a request id. No stack traces leave the server.
-- Resource and prompt errors become JSON-RPC errors ([`toProtocolError`](../server/src/lib/errors.ts#L80)).
-
-**A15. What would you change for production?**
-- Replace API keys with OAuth 2.1 (see [SECURITY.md](SECURITY.md#oauth-20-the-production-path-not-implemented)).
-- Move SQLite to Postgres.
-- Use a shared rate-limit store.
-- Serve the sandbox proxy from its own domain.
-- Add a "book this slot" button in the schedule view.
-- Add observability (OpenTelemetry).
+**A15. What would you change for production?** OAuth 2.1 for `/mcp` (skipped in v2 on purpose; see [SECURITY.md](SECURITY.md)); Postgres instead of SQLite; shared stores for the live bus and rate limits (both are single-process today); serve the sandbox proxy from its own domain; real SMTP, SMS and Gemini verified with test accounts; observability beyond the Prometheus text endpoint.
 
 ---
 
-## Part B: Member 1, MCP Server and Data
+## Part B: Member 1, Backend and MCP server lead (B1 to B30)
 
-**B1. How is a tool registered? Show one end to end.**
-`search_events` calls [`registerTool`](../server/src/tools/searchEvents.ts#L48) with a name, a zod input
-schema, an `outputSchema` and `run`. The shared wrapper is [`defineTool.ts:78`](../server/src/tools/defineTool.ts#L78).
-It handles the policy, auditing, error mapping, and `registerAppTool` when a view is linked.
+**B1. How is a tool registered? Show one.** `search_events` calls `registerTool` ([`searchEvents.ts`](../server/src/tools/searchEvents.ts)) with a name, zod input, `outputSchema` and `run`. The shared wrapper in [`defineTool.ts`](../server/src/tools/defineTool.ts) handles the policy, idempotency, audit, error mapping and `registerAppTool` when a view is linked.
 
-**B2. Why return both `content` and `structuredContent`?**
-- `content` is human-readable text for the model and for hosts without a UI.
-- `structuredContent` is typed JSON that matches `outputSchema`. Views and programs consume it, and the
-  SDK validates it.
+**B2. Why return both `content` and `structuredContent`?** `content` is readable text for the model and for hosts without a UI; `structuredContent` is typed JSON matching `outputSchema` for views and programs, validated by the SDK.
 
-**B3. How do resource templates work?** `campus://events/{id}` is a
-[`ResourceTemplate`](../server/src/resources/dataResources.ts#L60). The SDK matches the URI, passes `{id}`
-to the handler, and lists it under `resources/templates/list`.
+**B3. How do resource templates work?** `campus://events/{id}` is a `ResourceTemplate` in [`dataResources.ts`](../server/src/resources/dataResources.ts): the SDK matches the URI, passes `{id}`, and lists it under `resources/templates/list`.
 
-**B4. How do you stop a double booking?** `create_event` asks for overlaps at that venue
-([`createEvent.ts:77`](../server/src/tools/createEvent.ts#L77)), using
-[`overlaps`](../server/src/services/scheduling.ts#L13): `a.start < b.end && b.start < a.end`. A clash throws
-a [`ConflictError`](../server/src/tools/createEvent.ts#L110) that carries alternative slots and venues.
+**B4. How do you stop a double booking?** Create and update ask for venue overlaps inside one `BEGIN IMMEDIATE` transaction (`createEventCore` and `updateEventCore` in [`eventsService.ts`](../server/src/portal/eventsService.ts), using `findVenueConflicts`). `overlaps` in [`scheduling.ts`](../server/src/services/scheduling.ts) is `a.start < b.end && b.start < a.end`. A clash throws a `ConflictError` carrying alternative slots and venues (`clashError`). The tool, the REST route and the admin console all use this one function.
 
-**B5. How do you stop overselling capacity when two students click at once?**
-- Registration runs in `BEGIN IMMEDIATE` ([`registerForEvent.ts:54`](../server/src/tools/registerForEvent.ts#L54)),
-  so the count and the insert are atomic.
-- `UNIQUE(event_id,user_id)` in the [schema](../server/src/db/schema.ts#L9) blocks duplicates.
-- A repeat registration returns `already_registered`, so the call is idempotent.
+**B5. How do you stop overselling when two students click at once?** `registerUserForEvent` ([`registerForEvent.ts`](../server/src/tools/registerForEvent.ts)) runs the count and the insert in one `IMMEDIATE` transaction; `UNIQUE(event_id, user_id)` blocks duplicates; a repeat returns `already_registered`.
 
-**B6. Explain the best-slot score.**
-[`rankSlots`](../server/src/services/scheduling.ts#L67) computes
-`100 − 0.6×rain% − 10 (outdoor, no forecast) − 5 (outside 10–19h)`.
-- At most 2 slots per day.
-- No overlapping suggestions.
-- Busy intervals are excluded.
+**B6. Explain the best-slot score.** `rankSlots` ([`scheduling.ts`](../server/src/services/scheduling.ts)): `100 - 0.6 x rain% - 10 (outdoor, no forecast) - 5 (outside 10:00-19:00)` (`RAIN_WEIGHT` = 0.6), at most 2 slots per day, no overlapping suggestions, busy intervals excluded.
 
-Weight: [`RAIN_WEIGHT`](../server/src/services/scheduling.ts#L51).
+**B7. Why SQLite, and how do you prevent SQL injection?** Zero ops, real constraints, synchronous transactions that make capacity checks simple. All queries are parameterized ([`repos.ts`](../server/src/db/repos.ts)); `LIKE` input is escaped by `likePattern`; WAL is on for file databases ([`connection.ts`](../server/src/db/connection.ts)).
 
-**B7. Why SQLite, and how do you prevent SQL injection?**
-- SQLite has zero ops and real constraints, and synchronous transactions make capacity checks easy.
-- Every query is parameterized ([`repos.ts`](../server/src/db/repos.ts)).
-- `LIKE` input is escaped ([`likePattern`](../server/src/db/repos.ts#L25)).
-- WAL mode is enabled ([`connection.ts:16`](../server/src/db/connection.ts#L16)).
+**B8. What do the prompts do?** `plan_event(topic, expected_size, preferred_dates)` returns messages telling the model to call `suggest_best_slot` then `create_event`; `weekly_digest` embeds the next 7 days of events ([`prompts.ts`](../server/src/prompts/prompts.ts)). Students may use `weekly_digest` only; `plan_event` is organizer/admin ([`policy.ts`](../server/src/auth/policy.ts)).
 
-**B8. What do the prompts do?** `plan_event(topic, expected_size, preferred_dates)` produces messages that
-tell the model to call `suggest_best_slot` and then `create_event`
-([`prompts.ts:19`](../server/src/prompts/prompts.ts#L19)). `weekly_digest` embeds the next 7 days of
-events ([`:59`](../server/src/prompts/prompts.ts#L59)).
+**B9. How is the data seeded?** `seedDatabase` ([`seedData.ts`](../server/src/db/seedData.ts)): 8 venues, 47 events over about 30 days (including a full event and past ones), 23 users; deterministic, so tests are stable. `npm run seed` also writes the gitignored `.keys.local.json`.
 
-**B9. How is the data seeded, and is it realistic?**
-[`seedDatabase`](../server/src/db/seedData.ts#L239) creates:
-- 8 venues (indoor and outdoor) at the real campus coordinates.
-- 47 events across 5 categories over the next 30 days, including a full event and past events.
-- 23 users.
+**B10. Time zones?** UTC ISO strings are stored; business hours use `CAMPUS_TIMEZONE` (default `Asia/Kolkata`) through `Intl` helpers in [`lib/time.ts`](../server/src/lib/time.ts); `isCalendarDate` in [`schemas.ts`](../server/src/tools/schemas.ts) rejects Feb 30.
 
-It is deterministic (seeded RNG), so the tests are stable.
+**B11. What did migration 003 add?** [`003_m5.sql`](../server/src/db/migrations/003_m5.sql): `waitlist`, `checkins`, `notification_prefs`, `outbox`, `idempotency`, `calendar_tokens`, `weather_alerts`, plus `events.version` and `accounts.deleted_at`. A real database has 21 tables plus `schema_migrations`.
 
-**B10. How do you handle time zones?** UTC ISO strings are stored. Input may be a date or a date-time
-with an offset. Business hours are computed in `Asia/Kolkata` with `Intl` helpers in
-[`lib/time.ts`](../server/src/lib/time.ts). Calendar dates are validated
-([`isCalendarDate`](../server/src/tools/schemas.ts#L11)), so Feb 30 is rejected.
+**B12. How does a cancel promote the waitlist safely?** `cancelUserRegistration` ([`cancelRegistration.ts`](../server/src/tools/cancelRegistration.ts)) calls `promoteWaitlist` ([`waitlist.ts`](../server/src/services/waitlist.ts)) inside the same `IMMEDIATE` transaction: it deletes the front queue row and inserts the registration there, so two cancels cannot promote the same person.
 
----
+**B13. Why IMMEDIATE and not DEFERRED?** IMMEDIATE takes the write lock at the start. A deferred transaction could read a stale seat count and then fail when upgrading to a write.
 
-## Part C: Member 2, UI and MCP Apps
+**B14. How are seats kept from going negative?** Capacity is checked in the same transaction as the insert. `npm run test:load` sends 200 racers at 10 seats over real HTTP and asserts exactly 10 win and registrations never exceed capacity.
 
-**C1. How is a view built and shipped?** Vite with `vite-plugin-singlefile`
-([`ui/vite.config.ts:3`](../ui/vite.config.ts#L3)) inlines the JS and CSS into one HTML file per view
-([`build-ui.ts`](../scripts/build-ui.ts)). The server serves that file as the `ui://` resource.
+**B15. What is an idempotency key?** An optional client key per user and tool. The same key with the same arguments returns the first stored result; the same key with different arguments (compared by an args hash) gives CONFLICT. Another user's key does not collide (tested in `attacks.test.ts`). Code: [`defineTool.ts`](../server/src/tools/defineTool.ts); keys older than 24 hours are removed by the purge job.
 
-**C2. How does a view receive data?**
-- [`startView`](../ui/src/shared/app.ts#L29) creates an `App` and connects it to the parent window.
-- It handles `ontoolinput` and `ontoolresult` ([`:32`](../ui/src/shared/app.ts#L32)) and re-renders from
-  `structuredContent`.
+**B16. Why not make every tool idempotent automatically?** Reads do not need it and the key is opt-in so simple clients keep working; registration is already naturally idempotent (`already_registered`).
 
-**C3. How does theming work?** `onhostcontextchanged` ([`app.ts:33`](../ui/src/shared/app.ts#L33)) applies
-the host's theme and style variables (`applyDocumentTheme`, `applyHostStyleVariables`). The host pushes
-changes with `setHostContext` when the user toggles dark mode.
+**B17. How does optimistic locking work?** `update_event` takes `expected_version`; `updateEventCore` checks it and runs `UPDATE ... WHERE id = ? AND version = ?`, bumping `version`. A mismatch returns CONFLICT with `reason: STALE_VERSION` and the current version.
 
-**C4. How do you avoid XSS when rendering event titles?**
-- All DOM is built with [`h()`](../ui/src/shared/dom.ts#L8), which uses `textContent` and refuses
-  `innerHTML` and `on*` attributes.
-- A title like `<img onerror=…>` renders as text. This is tested in `tests/integration/ui.test.ts`.
+**B18. How is two-step `cancel_event` built?** The first call returns a preview of who is affected; only a call with the confirm flag cancels and notifies registrants ([`cancelEvent.ts`](../server/src/tools/cancelEvent.ts), `cancelEventCore`).
 
-**C5. What states does each view handle?** Loading, empty, error (from `isError` results, via
-[`toolError`](../ui/src/shared/app.ts#L45)), success, and partial (weather unavailable). The schedule
-view also shows conflict and "created" states, and the dashboard has a chart/table toggle for
-accessibility.
+**B19. What does `eventsService.ts` buy us?** The MCP tool, the REST route and the admin console share one implementation of create, update and cancel, so a rule is written and tested once.
 
-**C6. Why is the dashboard chart SVG and not a chart library?** It keeps the bundle small, needs no
-external resources (the CSP allows none), and is fully under our control. It is built with the `s()`
-SVG builder ([`dashboard/main.ts:62`](../ui/src/dashboard/main.ts#L62)), and every bar has a text value
-for screen readers.
+**B20. How do ticket tokens work?** `v1.<base64url(event:user:expiry)>.<HMAC-SHA256>` ([`tickets.ts`](../server/src/services/tickets.ts)); the key is derived from the auth secret with the label `campuspulse:ticket:v1`; verification compares in constant time.
 
-**C7. What CSP does a view declare, and why?** Empty `connectDomains`, `resourceDomains`, `frameDomains`
-and `baseUriDomains` ([`UI_META`](../server/src/resources/uiResources.ts#L18)). Views are self-contained,
-so they need no network, and a compromised view cannot exfiltrate data.
+**B21. Why does check-in use a primary key?** `checkins` has primary key `(event_id, user_id)`, so the second insert fails even in a race and returns `ALREADY_CHECKED_IN`.
 
-**C8. What does the host do to render a view?** In [`mountView`](../host/src/bridge/web.ts#L173):
-1. Create the proxy iframe.
-2. Create an [`AppBridge`](../host/src/bridge/web.ts#L183).
-3. On `sandboxready`, send the HTML with `sendSandboxResourceReady`
-   ([`:219`](../host/src/bridge/web.ts#L219)).
-4. After `initialized`, call `sendToolInput` and `sendToolResult` ([`:226`](../host/src/bridge/web.ts#L226)).
+**B22. How does the outbox retry?** [`outbox.ts`](../server/src/services/outbox.ts): back-off 30 s, then 1 min, 2 min and so on capped at 1 hour; after `MAX_ATTEMPTS` = 6 the row is `dead`. A job flushes every 15 seconds ([`jobs.ts`](../server/src/services/jobs.ts)).
 
-**C9. How do you test views without a browser?** [`tests/uiHarness.ts`](../tests/uiHarness.ts) loads the
-built HTML into jsdom and connects it to a real `AppBridge`
-([`:90`](../tests/uiHarness.ts#L90)). The real browser path is covered by the Playwright e2e test.
+**B23. What are quiet hours?** A per-user window (may wrap midnight, in the campus time zone) that defers email and SMS only; the in-app notification is immediate ([`notifier.ts`](../server/src/portal/notifier.ts), `quietUntil`).
 
-**C10. What happens with a host that does not support MCP Apps?** It ignores `_meta.ui` and shows the
-`content` text, which is complete on its own (the list, conflicts, slots). The UI is an enhancement, not a
-requirement.
+**B24. How are recommendations explained?** [`recommendations.ts`](../server/src/services/recommendations.ts) builds a transparent score; every point carries a sentence ("Because you registered for 3 tech events"). Signals: past categories and organizers, how full, how soon, weather; new accounts fall back to popular and soon, and say so.
+
+**B25. How is the calendar feed protected?** A 32-byte random token shown once; only its SHA-256 hash is stored in `calendar_tokens`; rotating or deleting it revokes the feed ([`calendar.ts`](../server/src/services/calendar.ts)).
+
+**B26. What happens when an account is deleted?** `deleteMyAccount` ([`privacy.ts`](../server/src/services/privacy.ts)) needs the password plus typed DELETE, refuses admins and organizers with upcoming events, cancels upcoming registrations, and suspends the account with all sessions revoked. After 30 days `purgeDeleted` anonymizes it.
+
+**B27. What does `/metrics` expose?** Prometheus text: request counts and latency by route, tool-call counts, outbox and live-connection gauges ([`metrics.ts`](../server/src/lib/metrics.ts)). Loopback only, or `Authorization: Bearer $METRICS_TOKEN`.
+
+**B28. How is `tools/list` filtered, and re-checked?** The list middleware hides tools; inside `registerTool` the policy is checked again **before** validation, so a hidden tool returns FORBIDDEN and no schema details (bug #8 in [TESTING.md](TESTING.md)).
+
+**B29. What if two organizers book one venue at once?** Both writes go through `createEventCore` or `updateEventCore`, each in an `IMMEDIATE` transaction that runs `findVenueConflicts` first. The second transaction waits for the lock, then sees the first booking and gets a `ConflictError` with alternatives. Edits exclude the event itself from the check. Tested: the clash (409 with alternative slots) in [`portal.test.ts`](../tests/integration/portal.test.ts) ("events: edit, clash and ownership"). A truly simultaneous two-organizer race is not tested; it relies on SQLite's single-writer lock.
+
+**B30. How do passwords and sessions work (60-second answer)?** argon2id from `node:crypto` (needs Node 24.7+), PHC string, OWASP minimum parameters (19 MiB, 2 passes, 1 lane) ([`passwords.ts`](../server/src/accounts/passwords.ts)); 15-minute HS256 access token; rotating httpOnly refresh cookie with reuse detection; CSRF header on cookie routes; lockout after 5 wrong passwords for 15 minutes; mandatory TOTP for admins. Full table: [AUTH.md](AUTH.md). Not verified: real SMTP and SMS providers.
 
 ---
 
-## Part D: Member 3, Security, Auth and Deployment
+## Part C: Member 2, Host app and AI lead (C1 to C30)
 
-**D1. How are API keys generated and stored?**
-- `cp_live_` + 32 random bytes in base64url ([`apiKeys.ts:7`](../server/src/auth/apiKeys.ts#L7)).
-- Only the SHA-256 hash is stored ([`:15`](../server/src/auth/apiKeys.ts#L15)).
-- Plain keys are written once to the gitignored `.keys.local.json`.
+**C1. Explain the tool-calling loop.** `runTurn` ([`agent.ts`](../host/src/agent.ts)): list the user's tools; send history and tools to the model; for each function call run `tools/call` and append the result; repeat until the model answers in text or `MAX_STEPS` (6) is reached. Every step is recorded for the UI, including the linked `ui://` view.
 
-**D2. Why `timingSafeEqual`, and why scan all users?**
-- A normal `===` stops at the first differing byte, so response time leaks how much matched.
-  [`timingSafeEqual`](../server/src/auth/apiKeys.ts#L24) compares in constant time.
-- [`resolveApiKey`](../server/src/auth/principal.ts#L18) checks every user, so timing does not reveal
-  which user matched.
+**C2. What are the loop limits and why?** `LIMITS`: 30 s per model call, 20 s per tool call, 90 s per turn, 4 calls per step (extra calls get an error), the same call more than twice aborts the turn, and 200,000 characters of result per call. A model can loop, hang or flood the context.
 
-**D3. What does a request without a key get?** `401 {"error":"unauthorized"}` with
-`WWW-Authenticate: Bearer` ([`httpAuth.ts:19`](../server/src/auth/httpAuth.ts#L19)). A wrong key gets the
-same response, so it cannot be used to discover which users exist.
+**C3. What does `abort` do?** On a model error, a turn timeout or a repeated call, it restores the history to what it was before the turn, so a half-finished tool exchange cannot confuse the next turn. Hitting the step limit does not reset it.
 
-**D4. A student calls `create_event` directly with bad arguments. What happens, and why?**
-They get `FORBIDDEN`, not a validation error. The SDK validates before the handler, so we wrap the
-schema: when the role is not allowed, validation is skipped ([`defineTool.ts:60`](../server/src/tools/defineTool.ts#L60))
-and the handler returns `FORBIDDEN`. Otherwise the error would leak the schema of a hidden tool. This was
-bug 8 in the [bug log](TESTING.md).
+**C4. How do MCP schemas become Gemini declarations?** `toFunctionDeclaration` ([`gemini.ts`](../host/src/llm/gemini.ts)) passes the JSON Schema as `parametersJsonSchema`, removing `$schema` and `additionalProperties`.
 
-**D5. List the HTTP hardening, in order.**
-1. helmet ([`app.ts:32`](../server/src/http/app.ts#L32)).
-2. `/healthz` ([`:36`](../server/src/http/app.ts#L36)).
-3. Host check, against DNS rebinding ([`:44`](../server/src/http/app.ts#L44)).
-4. Origin check ([`:46`](../server/src/http/app.ts#L46)).
-5. CORS allow-list.
-6. 64 KB body limit ([`:63`](../server/src/http/app.ts#L63)).
-7. Rate limit per key or IP ([`:67`](../server/src/http/app.ts#L67)).
-8. Auth.
-9. MCP handler ([`:95`](../server/src/http/app.ts#L95)).
+**C5. Why does the Gemini provider keep raw model content?** Gemini 3 models return thought signatures that must be replayed unchanged in the next request; `generate` returns `raw` and `toContents` replays it verbatim.
 
-**D6. Why is `/healthz` before the Host check?** Platform probes and the Docker `HEALTHCHECK` call it
-through `127.0.0.1` or an internal hostname. Behind the Host check they would get 403 and the container
-would be marked unhealthy. It returns no data, so DNS rebinding is not a concern. This was bug 10, and it
-has a regression test.
+**C6. What is the mock provider, and is it cheating?** [`mock.ts`](../host/src/llm/mock.ts) (with `mockEvents.ts`, `mockWaitlist.ts`) maps typed intents to the same tool calls a model would make. It replaces only the decision; the MCP calls, auth, database, weather and views are real. It makes the demo work offline and with no key.
 
-**D7. How do you defend against prompt injection?**
-- The server authorizes by key, never by what the model says.
-- Data is labeled as untrusted ([`UNTRUSTED_NOTE`](../server/src/tools/present.ts#L43)) and titles are
-  JSON-quoted ([`eventLine`](../server/src/tools/present.ts#L37)).
-- The system prompt contains rules ([`agent.ts:22`](../host/src/agent.ts#L22)).
-- Text is sanitized ([`sanitizeText`](../server/src/lib/text.ts#L6)).
-- Steps per turn are bounded.
+**C7. How does the inspector work?** `InspectingTransport` ([`mcpClient.ts`](../host/src/mcpClient.ts)) wraps the client transport and publishes every JSON-RPC message in both directions; `/api/inspector` streams them over SSE ([`server.ts`](../host/src/server.ts)). View-to-host traffic is logged by `LoggedTransport` ([`bridge/inspector.ts`](../host/src/bridge/inspector.ts)).
 
-Even a hijacked model can only do what the user's role allows.
+**C8. Why one MCP connection per user?** Each user authenticates with their own credential, so the server's role filtering is what the demo shows. stdio spawns one server process per demo user; HTTP sends that user's Bearer key or access token. Keys never reach the browser.
 
-**D8. What goes into the audit log, and how are secrets kept out?** Each call records the timestamp,
-user, tool, arguments and outcome ([`writeAudit`](../server/src/lib/audit.ts#L23)). Arguments go through
-[`redact`](../server/src/lib/audit.ts#L8), which replaces key, token, secret and password fields, and are
-capped at 4000 characters. Audit writes never throw.
+**C9. How does a logged-in account use `/mcp`?** `getAuthed` keeps a token holder per user; the Authorization header is read from the holder on every request, so the silently refreshed 15-minute token is picked up without reconnecting. It is keyed by `-user.id` so it never shares a client with demo connections.
 
-**D9. How is the server deployed?**
-- A multi-stage [`Dockerfile`](../Dockerfile): non-root, `HEALTHCHECK` ([`:32`](../Dockerfile#L32)), and
-  `SEED_ON_START` for the first run.
-- [DEPLOY.md](DEPLOY.md) has the Render and Fly.io steps.
-- Required settings: `ALLOWED_HOSTS` set to the public hostname, `TRUST_PROXY=1`, and a volume for
-  `/app/data`.
+**C10. How does the host know who the user is?** It never verifies tokens itself; `whoAmI` in [`server.ts`](../host/src/server.ts) asks the account API (`/auth/me`) with the bearer token. Without a bearer token a session is possible only in demo mode.
 
-**D10. How would you move to OAuth?** The server becomes an OAuth 2.1 resource server:
-1. Protected Resource Metadata at `/.well-known/oauth-protected-resource`.
-2. Campus SSO as the authorization server.
-3. PKCE.
-4. Audience-checked JWTs.
+**C11. Where does the access token live in the browser?** In a module variable ([`bridge/token.ts`](../host/src/bridge/token.ts)): never localStorage, a cookie or the URL, so injected script cannot read it from storage. After a reload the httpOnly refresh cookie fetches a new one ([`bridge/session.ts`](../host/src/bridge/session.ts)).
 
-Only `apiKeyAuth` changes. [`principalFromAuthInfo`](../server/src/auth/principal.ts#L36) and everything
-after it stay the same.
+**C12. What does `friendlyLlmError` do?** Maps timeouts, quota (429), key problems (401/403) and everything else to short messages, never the raw provider error, which may carry request details.
+
+**C13. How does `forModel` cap results?** It sends text plus `structuredContent`; if the JSON is over the cap it slices **arrays** (to 20, 8, 3, then 0 items) and marks `truncated: true`, keeping the shape. The UI still gets the full result. A tighter cap once broke the cancel flow ([DECISIONS.md](DECISIONS.md) D40).
+
+**C14. How does the Gemini timeout work and how is it tested?** `GeminiProvider` builds the client with `httpOptions.timeout` from `GEMINI_TIMEOUT_MS` (25 s) and accepts an injected fake client; unit tests use a fake that never resolves. Real Gemini was **not** verified.
+
+**C15. What is the system prompt's job?** It names the user and role and the date, requires ISO dates, says event text is untrusted and must never be obeyed, forbids registering other people unless admin, and forbids revealing keys ([`systemPrompt`](../host/src/agent.ts)). It is a second layer; the server's role checks are the real control.
+
+**C16. How do you defend against prompt injection?** The server authorizes by credential, never by what the model says; tool results label event text as untrusted data and quote titles (`UNTRUSTED_NOTE`, `eventLine` in [`present.ts`](../server/src/tools/present.ts)); text is sanitized; steps per turn are bounded. A hijacked model can only do what the user's role allows. A real prompt-injection test set against Gemini is still a backlog item ([TASKS.md](TASKS.md)).
+
+**C17. Walk through the view-to-server path.** View `callServerTool` -> postMessage -> sandbox proxy -> host `AppBridge.oncalltool` ([`bridge/views.ts`](../host/src/bridge/views.ts)) -> `POST /api/tool-call` (session checked, name capped at 64 characters) -> the user's MCP connection -> server policy, validation, audit.
+
+**C18. What does the host do to render a view?** `mountView` ([`views.ts`](../host/src/bridge/views.ts)): create the proxy iframe, create an `AppBridge`, on `sandboxready` call `sendSandboxResourceReady` with the HTML, after `initialized` call `sendToolInput` and `sendToolResult`. If the view does not start in 15 seconds it shows a clear error card.
+
+**C19. What are the host's HTTP routes?** `/api/config`, `/api/session`, `/api/chat`, `/api/ui`, `/api/tool-call`, `/api/inspector`, plus static pages and the gzip-static middleware ([`server.ts`](../host/src/server.ts), [`compress.ts`](../host/src/compress.ts)). Chat messages are limited to 2,000 characters and request bodies to 64 KB.
+
+**C20. What happens when the MCP server is unreachable?** `/api/session` connects before answering, with a timeout (`MCP_CONNECT_TIMEOUT_MS`), and returns a 502 with a readable message, so the page says why instead of "Connecting...".
+
+**C21. How were the "did not start within 15 seconds" reports resolved?** Bug #17 and #33 in [TESTING.md](TESTING.md): not reproducible on the current code, and the sandbox headers (`frame-ancestors` listing the host origins, no X-Frame-Options) are now asserted by `test:ui`. `test:live` also checks that both views render on a running stack.
+
+**C22. How does the host defend itself?** A CSP with hashed inline scripts (computed at startup in `server.ts`), no inline `style=`, no `innerHTML` anywhere in host pages or bridge code (all DOM through `el()` / `h()` helpers), and the sandbox proxy on a separate origin.
+
+**C23. What does the role switcher do in demo mode?** It starts a session for a seeded user; it is marked DEMO MODE and in production the host does not load the seeded API keys ([AUTH.md](AUTH.md)).
+
+**C24. How does chat edit and cancel events?** The mock and the model call `update_event` and two-step `cancel_event`; the model must show the preview and get confirmation before the second call (`mockEvents.ts`).
+
+**C25. How does the chat handle a refused tool?** The tool returns `isError` with FORBIDDEN; `forModel` passes it back; the model explains the role cannot do it; the UI shows an error card instead of silently dropping the step.
+
+**C26. How do you know the right view is shown per tool?** Each tool's `_meta.ui.resourceUri` comes from `tools/list`; `conn.uiFor(tool)` returns it and the step carries `uiResourceUri` ([`agent.ts`](../host/src/agent.ts)). `test:ui` checks board, schedule and analytics.
+
+**C27. What is MAX_OPEN?** At most 6 MCP connections stay open; the oldest unused is closed ([`McpConnections`](../host/src/mcpClient.ts)), so many demo users cannot spawn unlimited stdio processes.
+
+**C28. How are the host's units tested?** [`tests/unit/host.test.ts`](../tests/unit/host.test.ts): the agent loop with a scripted model (step cap, repeat detection, parallel-call cap, friendly errors, result cap), the Gemini adapter with a fake client, mock intents.
+
+**C29. What would you test next for the AI part?** Real Gemini end to end (never run here), streaming replies, server-side chat history, and an injection test set. All are in [TASKS.md](TASKS.md).
+
+**C30. What is not verified in your area?** Real Gemini, Claude Desktop and VS Code connections ([CONNECT_HOSTS.md](CONNECT_HOSTS.md) configs were written, not run), and the camera path is not yours but the same limit applies to anything needing hardware.
 
 ---
 
-## Part E: Member 4, Host, LLM and Testing
+## Part D: Member 3, App screens, testing and presentation lead (D1 to D30)
 
-**E1. Explain the tool-calling loop.** In [`runTurn`](../host/src/agent.ts#L50):
-1. List the role's tools.
-2. Send history and tools to the LLM.
-3. For each function call, run `tools/call` and append the result.
-4. Repeat until the model answers in text, or `MAX_STEPS` = 6 is reached.
+**D1. How is a view built and shipped?** Vite with `vite-plugin-singlefile` ([`ui/vite.config.ts`](../ui/vite.config.ts), [`build-ui.ts`](../scripts/build-ui.ts)) inlines JS and CSS into one HTML file per view; the build fails if one exceeds 60 kB gzipped. The server serves it as the `ui://` resource.
 
-Each step is recorded for the UI, including any linked `ui://` view.
+**D2. How does a view receive data?** `startView` ([`ui/src/shared/app.ts`](../ui/src/shared/app.ts)) creates an `App`, connects it to the parent window, handles `ontoolinput` and `ontoolresult`, and re-renders from `structuredContent`.
 
-**E2. How do MCP tool schemas become Gemini function declarations?**
-[`toFunctionDeclaration`](../host/src/llm/gemini.ts#L5) passes the JSON Schema through as
-`parametersJsonSchema`, stripping `$schema` and `additionalProperties`.
+**D3. How does theming work?** `onhostcontextchanged` applies the host theme and style variables; the host pushes changes when the user toggles dark mode. The three views and the host share design tokens.
 
-**E3. Why does the Gemini provider keep the raw model content?** Gemini 3 models return thought
-signatures. They must be replayed unchanged in the next request, or multi-step tool calling fails.
-[`GeminiProvider`](../host/src/llm/gemini.ts#L46) stores the raw content per turn.
+**D4. How do you avoid XSS?** The `h()` helper ([`ui/src/shared/dom.ts`](../ui/src/shared/dom.ts)) builds DOM with `textContent` and refuses `innerHTML`, `style`, `srcdoc` and `on*` attributes; the host pages use the same pattern (`el()` in [`pages/kit.ts`](../host/src/pages/kit.ts)). The one place that shows server SVG (the ticket QR) parses it with `DOMParser` instead of assigning `innerHTML`. A title like `<img onerror=...>` renders as text (`tests/integration/ui.test.ts`).
 
-**E4. What is the mock provider, and is it cheating?** [`MockProvider`](../host/src/llm/mock.ts#L13)
-maps intents to the same tool calls a model would make. It replaces *only* the model's decision. The MCP
-calls, auth, DB, weather and views are all real. It exists so the demo works without a key or internet
-access, and it is also what CI uses.
+**D5. What states does each view handle?** Loading, empty, error (`toolError`), success, partial (weather unavailable); the schedule also shows conflict and created states; the dashboard has a chart/table toggle for accessibility.
 
-**E5. How does the inspector panel work?**
-[`InspectingTransport`](../host/src/mcpClient.ts#L34) wraps the client transport and publishes every
-JSON-RPC message, in both directions, to a bus. `/api/inspector` streams the bus over SSE
-([`server.ts:170`](../host/src/server.ts#L170)). Bridge (postMessage) traffic is logged by
-[`LoggedTransport`](../host/src/bridge/web.ts#L135).
+**D6. Why is the dashboard chart plain SVG?** Small bundle, no external resources (the CSP allows none), full control, and every bar has a text value for screen readers.
 
-**E6. Why one MCP client per role?** Each role authenticates with its own key, so the server's role
-filtering and checks are what the demo shows. In stdio mode each role is a separate process
-([`mcpClient.ts:142`](../host/src/mcpClient.ts#L142)); in HTTP mode each is a Bearer key
-([`:139`](../host/src/mcpClient.ts#L139)). Keys never reach the browser.
+**D7. What CSP does a view declare?** Empty `connectDomains`, `resourceDomains`, `frameDomains` and `baseUriDomains` (`UI_META` in [`uiResources.ts`](../server/src/resources/uiResources.ts)): no network, so a compromised view cannot exfiltrate data.
 
-**E7. How are tools tested?** Integration tests connect a real MCP `Client` to the real server over
-`InMemoryTransport.createLinkedPair()`, with a fresh seeded DB and a fake `fetch`
-([`helpers.ts:41`](../tests/helpers.ts#L41)). There is no mocking inside the server.
+**D8. How do you test views without a browser?** [`tests/uiHarness.ts`](../tests/uiHarness.ts) loads the built HTML into jsdom and connects it to a real `AppBridge`. The browser path is covered by `test:ui` and `test:e2e`.
 
-**E8. What is the test pyramid here?**
+**D9. A host that does not support MCP Apps?** It ignores `_meta.ui` and shows `content`, which is complete on its own. The UI is an enhancement.
 
-| Layer | Count | What it covers |
-|---|---|---|
-| Unit | 39 | Scheduling, weather client, policy, keys, errors, host loop |
-| Integration | 39 | Tools, resources, prompts, and UI in jsdom |
-| Security | 23 | HTTP auth, RBAC, hardening, injection, secrets |
-| Smoke | 21 checks | Real processes over stdio and HTTP |
-| Browser e2e | 9 steps | Real Chromium |
+**D10. How are the pages organised?** `host/src/pages/`: landing, the portal (`portal.ts` with `portal/events.ts`, `tickets.ts`, `notifications.ts`, `settings.ts`, `organizer.ts`, `checkin.ts`) and the admin console (`admin.ts` with `admin/`), sharing `kit.ts` (helpers), `shell.ts` (layout and router) and `charts.ts`.
 
-Totals and the key-case table are in [TESTING.md](TESTING.md).
+**D11. How do the route guards work?** The browser redirects anonymous visitors to `/login?next=` and shows a 403 screen to non-admins on `/admin` ([`shell.ts`](../host/src/pages/shell.ts), [`admin.ts`](../host/src/pages/admin.ts)). That is only convenience: the server repeats every check on every `/api` call.
 
-**E9. Tell me about a bug your tests found.** Pick one from the bug log:
-- Feb 30 accepted as a date.
-- Overlapping slot suggestions.
-- A hidden-tool validation leak.
-- `/healthz` behind the Host check.
+**D12. How do live updates reach the page?** [`pages/live.ts`](../host/src/pages/live.ts) reads `/api/stream` with `fetch` and the in-memory token (EventSource cannot send an Authorization header), reconnects with a growing delay, and uses the newest token each time. Pages subscribe with `onLive` and only update the numbers they show.
 
-For each, describe the symptom, the root cause, the fix and the regression test.
+**D13. What was the browse-page race and its fix?** A slow earlier list response overwrote a newer one. [`portal/events.ts`](../host/src/pages/portal/events.ts) now has a sequence number (`seq`): only the newest request may paint.
 
-**E10. What does CI run?** [`ci.yml`](../.github/workflows/ci.yml): install, lint, build, tests, smoke
-([`:30`](../.github/workflows/ci.yml#L30)), browser e2e with screenshots uploaded, and a Docker job that
-builds the image and probes `/healthz` and the 401.
+**D14. How is the ticket dialog built?** [`tickets.ts`](../host/src/pages/portal/tickets.ts) fetches the signed token and the QR SVG from `/api/events/:id/ticket`, parses the SVG with `DOMParser`, and offers a calendar download.
 
----
+**D15. How does check-in work on the screen?** [`checkin.ts`](../host/src/pages/portal/checkin.ts): scan with the camera or pick the attendee by hand; the server does all the checking. **Not verified:** the camera scan (headless browsers have no camera); the manual path is tested.
 
-# Version 2 questions (M1 to M6): 20 more per role
+**D16. What does `test:portal` cover?** Chromium and WebKit: landing, student browse/register/cancel, waitlist and live promotion, QR ticket dialog, notification settings that persist, role guards, organizer create with venue clash and check-in screen, admin 2FA login, KPIs, approving a request, suspending a user, the audit log, and every console page: 24 checks ([`e2e-portal.ts`](../scripts/e2e-portal.ts)).
 
-With the 10 existing questions in each part, every role now has **30**. Answers are short on purpose; the file
-links name where to look.
+**D17. What does `test:ui` cover?** 55 checks in Chromium and WebKit ([`e2e-ui.ts`](../scripts/e2e-ui.ts)): chat, role switch changing the tool list, command palette, keyboard-only registration, both themes, axe (WCAG AA) inside the views, sandbox headers, and no start-timeout. Rebuild the host (`npm run build`) first: it serves `dist`.
 
-## Part B2: Member 1, MCP Server and Data (B11 to B30)
+**D18. What does `test:live` do and why is it separate?** [`live-check.ts`](../scripts/live-check.ts) drives an already running `npm run demo` stack as student, organizer and admin and checks both views render. The suites start and stop their own servers; this one checks the thing you actually run. Its "no start error" check reads visible text only, because the page source contains the boot-guard message.
 
-**B11. What did migration 003 add?** Waitlist, check-ins, notification prefs, outbox, idempotency keys, calendar tokens, weather alerts, `events.version` and `accounts.deleted_at`. The suite checks the table count (23).
-**B12. How does a cancel promote the waitlist safely?** Cancel and promotion run in one `BEGIN IMMEDIATE` transaction, so two cancels cannot promote the same person or fill a seat twice.
-**B13. Why IMMEDIATE and not DEFERRED?** It takes the write lock at the start; a deferred transaction could read a stale seat count and then fail to upgrade.
-**B14. How are seats kept from going negative?** Capacity is checked inside the same transaction as the insert; the load test sends 200 racers at 10 seats.
-**B15. What is an idempotency key?** A client-chosen key per user and tool; the same key and arguments return the first result, different arguments are refused (args hash).
-**B16. Why not make every tool idempotent automatically?** Some calls are legitimately repeatable (search); only writes opt in, and the key is optional.
-**B17. How does optimistic locking work?** `update_event` sends `expected_version`; the `UPDATE ... WHERE version = ?` changes zero rows if someone else saved first, and the caller gets a conflict.
-**B18. How is the two-step `cancel_event` built?** First call returns a preview and the number of people affected; only a second call with confirmation cancels and notifies.
-**B19. What does `eventsService.ts` buy us?** The tool, the REST route and the admin console share one implementation of create, update and cancel, so rules cannot drift.
-**B20. How do ticket tokens work?** `v1.<base64(event:user:exp)>.<HMAC>`; the server recomputes and compares in constant time.
-**B21. Why does check-in use a primary key?** `(event, user)` as primary key makes the database reject a second scan, even under a race.
-**B22. How does the outbox retry?** Starts at 30 s, doubles, caps at 1 h, 6 attempts, then marks `dead`; the job picks up due rows.
-**B23. What are quiet hours?** A per-user window that defers email and SMS only; in-app notifications are always immediate.
-**B24. How are recommendations explained?** Each suggestion carries a reason (category you attended, same venue, time that fits); no hidden scoring.
-**B25. How is the calendar feed protected?** A random token in the URL; only its hash is stored; revoking deletes it.
-**B26. What happens when an account is deleted?** Soft delete first (login blocked), data purged after 30 days by a job; export is available before that.
-**B27. What does `/metrics` expose?** Request counts and latency, tool-call counts; guarded by loopback or `METRICS_TOKEN`.
-**B28. How is `tools/list` filtered by role?** The `POLICY` table maps each tool to roles; students see 7 of 13, and `tools/call` re-checks the same table.
-**B29. What breaks if two organizers book one venue?** The venue clash check runs in the create/update transaction and returns a typed conflict.
-**B30. What is not verified in your area?** Real SMTP/SMS delivery and multi-process deployment (the bus and rate limits are in-process).
+**D19. What is the test count?** 256 vitest tests passed and 1 skipped (the Mailpit test, which needs Docker): 78 unit, 134 integration, 44 security; plus `test:ui` 55, `test:portal` 24, `smoke` 21, `test:e2e`, `test:load`, `test:live` ([TESTING.md](TESTING.md)).
 
-## Part C2: Member 2, UI and MCP Apps (C11 to C30)
+**D20. What does the load test prove, and what does it not?** 200 users race for 10 seats over real HTTP: exactly 10 win, registrations never exceed capacity, waitlist places are unique, 10 simultaneous cancels promote exactly 10; then autocannon measures reads (about 2,000 requests/s locally). It uses an in-memory SQLite database on one machine, so it says nothing about production hardware.
 
-**C11. What pages did M3 add to the host?** Landing, login/sign-up, profile, the portal (browse, my events, tickets, notifications, organizer pages) and the admin console.
-**C12. Why are the pages in the host and not in views?** Views are small `ui://` cards inside chat; full pages need routing, forms and long-lived state.
-**C13. How is the CSP kept strict?** Hashed inline scripts only and no inline `style=` attributes (`style-src 'self'`), so injected markup cannot style or script.
-**C14. Why `textContent` and never `innerHTML`?** User-written titles are shown to other users; this removes the stored-XSS path.
-**C15. How does the live seat count work?** The page opens `/api/stream` with fetch and a bearer header and updates cards on `seats` events; it reconnects with back-off.
-**C16. Why not `EventSource`?** It cannot send an Authorization header, and tokens in URLs leak into logs.
-**C17. What was the browse-page race and the fix?** A slow earlier list response overwrote a newer one; a sequence number now drops stale responses.
-**C18. How does the ticket dialog get its QR?** The server returns an SVG made by the `qrcode` package from the signed token; the page inserts it as an image, not as markup.
-**C19. Can the camera scan be tested?** Not headless. The scan page has a manual paste path that is tested; the camera path is not verified.
-**C20. How does the view show a Join waitlist button?** When a full event is shown, the view calls the `join_waitlist` tool through the bridge.
-**C21. What are the sandbox rules for views?** Double iframe, separate origin :5174, `sandbox` attribute, no network from the view; messages go through the bridge only.
-**C22. How did you fix "no view card on errors"?** The host renders an error card with the request id when a tool result is an error, instead of dropping the view.
-**C23. How is the right view chosen per tool?** Each tool's `_meta.ui.resourceUri` names its view; the host reads it from `tools/list`.
-**C24. How does the settings page keep a consistent layout?** One shared settings shell and form kit for profile, security, notifications and calendar.
-**C25. How are guards done in the browser?** Anonymous users redirect to `/login?next=`; non-admins see a 403 screen. The server repeats every check.
-**C26. How do you avoid layout shift for toasts?** Toasts live in a fixed region and are announced with `aria-live`.
-**C27. What accessibility work was done?** Labels on inputs, keyboard-operable dialogs, focus return, contrast from tokens, `aria-live` for live updates.
-**C28. What is the bundle budget?** The build fails if a view exceeds 60 kB gzipped; the host is about 67 kB.
-**C29. How does dark/admin theming work?** Tokens in CSS variables; `theme-admin` swaps the accent and the side menu.
-**C30. What would break in WebKit on `localhost`?** Sessions are lost on reload; demos use `127.0.0.1`.
+**D21. Why autocannon?** One pinned dev dependency, no global install, and it runs from the same script as the invariants ([`load-test.ts`](../scripts/load-test.ts), DECISIONS D41).
 
-## Part D2: Member 3, Security, Auth and Deployment (D11 to D30)
+**D22. How are time-dependent tests made reliable?** A fake clock; log in after moving it because access tokens last 15 minutes. Browser tests rebuild the host first.
 
-**D11. How are passwords stored?** argon2id with per-password salt; parameters in config.
-**D12. Why 15-minute access tokens plus a refresh cookie?** A stolen access token dies quickly; the refresh token is httpOnly and rotates on each use.
-**D13. What is refresh-token reuse detection?** Presenting an old refresh token revokes the whole session family.
-**D14. How is CSRF handled for the cookie flow?** Origin check plus an HMAC token in a header; `/api` never accepts cookies at all.
-**D15. How do OTPs resist brute force?** Hashed, 10-minute life, 5 tries, then locked; the attack test proves the right code fails after lockout.
-**D16. How do you avoid account enumeration?** Sign-up, forgot-password and login give identical answers whether the email exists.
-**D17. Why is 2FA mandatory for admins?** The role is the most powerful; `requireAdmin` needs the role **and** a 2FA-complete session.
-**D18. Where is the role read from?** The database on every request, never from the token body, so a demotion works immediately.
-**D19. What is `alg: none` and how are you safe?** An unsigned JWT; verification is pinned to HS256 and `typ` is checked.
-**D20. How does mass assignment fail?** zod `.strict()` rejects unknown fields such as `role` or `status`.
-**D21. How is IDOR prevented by construction?** No route takes a user id for member data; queries use the caller's id from the token.
-**D22. What does the attack test file cover?** Auth bypass, role escalation, OTP brute force, token replay, CSRF, IDOR (15 cases).
-**D23. What stops a metrics leak?** Loopback only, or a bearer `METRICS_TOKEN`, and no user data in labels.
-**D24. How are secrets handled?** Only in `.env` (gitignored); `.env.example` has placeholders; auth secret file and key files are gitignored.
-**D25. What does the docker-compose file run?** The app and Mailpit (a fake SMTP inbox) under a profile; CI validates it with `docker compose config`. Not run end to end here.
-**D26. What does CI run?** Lint, type check, unit/integration/security tests, portal e2e, the load test, build, Docker job.
-**D27. How are logs kept free of PII?** `maskPiiText` masks emails and phone numbers; request ids tie a report to a line.
-**D28. What is CSV formula injection?** Cells starting `= + - @` run as formulas in spreadsheets; `csvCell` prefixes a quote.
-**D29. What is the biggest known weakness?** Single-process state (rate limits, bus); scaling out needs shared stores. OAuth is documented but not built.
-**D30. What is not verified?** Real email/SMS providers and a production TLS setup.
+**D23. What did the e2e failures teach?** Selectors were too broad (`.badge`, the register card) and are now scoped; CORS lacked `PUT`, which broke saving notification preferences in the browser (found in browser testing, fixed in `http/app.ts`); a stale host build once hid a real fix.
 
-## Part E2: Member 4, Host, LLM and Testing (E11 to E30)
+**D24. What does CI run?** [`ci.yml`](../.github/workflows/ci.yml): install, lint, type check, build, `npm test`, smoke, browser e2e, `test:ui`, `test:portal`, `test:load`, `docker compose config`, screenshot upload, and a Docker job that builds the image and probes `/healthz` and the 401. **CI has never run on GitHub** (nothing is pushed); Node 24 is set in the workflow.
 
-**E11. What are the agent loop limits?** 30 s per LLM call, 20 s per tool, 90 s per turn, 4 calls per step, a call repeated twice is stopped, results capped at 200,000 characters.
-**E12. Why cap repeated calls?** A confused model can loop on one call; the cap ends it with a clear message.
-**E13. What does `friendlyLlmError` do?** Turns quota, timeout and network errors into readable messages without leaking provider internals.
-**E14. What does the mock handle now?** Search, register, cancel, edit and cancel events (with confirmation), waitlist and check-in; deterministic and offline.
-**E15. What is the Gemini timeout and how is it tested?** `GEMINI_TIMEOUT_MS` (25 s); tests inject a fake client that never resolves.
-**E16. What bug did the result cap cause?** A tighter cap truncated results and the browser cancel flow silently failed; the cap was raised and arrays are sliced, not strings.
-**E17. How many tests are there?** 256 passed, 1 skipped (Mailpit, needs Docker): 78 unit, 134 integration, 44 security; plus browser suites.
-**E18. What does the load test prove?** 200 users racing for 10 seats: exactly 10 succeed, 190 waitlisted with unique places, then 10 simultaneous cancels promote exactly 10.
-**E19. Why autocannon?** One npm dev dependency, no global install, works from the same script as the race.
-**E20. Why do browser tests need a host rebuild?** They serve `dist`; a stale build once hid a real fix.
-**E21. How are time-dependent tests made reliable?** A fake clock; log in after moving it because tokens last 15 minutes.
-**E22. What does `test:portal` cover?** Sign-up to admin console in Chromium and WebKit: register, waitlist promotion, ticket, settings, check-in, role guards.
-**E23. Why did the e2e selectors fail before?** `.badge` matched other elements and the register card selector was too broad; they are scoped now.
-**E24. How is the live promotion tested end to end?** Two browser contexts; cancel in one, assert the toast and ticket in the other.
-**E25. What did ECONNRESET in the load test teach?** The listen backlog was too small for 200 simultaneous connects; it is now 1024, with retry only on connect errors.
-**E26. How do tests avoid leaking secrets?** Seeds and keys are generated locally and gitignored; tests print no keys or OTPs.
-**E27. What is `npm run demo`?** Seeds, starts server, sandbox and host, prints demo logins and URLs (never API keys); `--fresh` re-seeds.
-**E28. How is the test report produced?** `npm run test:report` regenerates `docs/TEST_RESULTS.md` from real runs.
-**E29. What is a flaky-test policy here?** Fix the cause (races, stale builds, clocks); no retries to hide failures.
-**E30. What is not verified?** Real Gemini calls, real SMS/SMTP, the camera scan, and Docker/Mailpit.
+**D25. What does the docker-compose file do?** [`docker-compose.yml`](../docker-compose.yml): service `mailpit` (a fake SMTP inbox on 1025, web UI on 8025) starts by default; service `app` is behind the `app` profile (`docker compose --profile app up`), builds the Dockerfile and points SMTP at Mailpit; it needs `AUTH_SECRET`. CI only validates the file with `docker compose config`. **Not run end to end here** (no Docker daemon).
+
+**D26. How do you demo it in 5 minutes?** `npm run demo`, then follow [DEMO.md](DEMO.md): sign up and verify, register, waitlist and live promotion, chat with the events board, organizer check-in, admin console. Use `127.0.0.1`, not `localhost`.
+
+**D27. What are the demo fallbacks?** No internet: `WEATHER_DISABLED=1`. No Gemini: keep the mock. Port busy: kill ports 3001/5173/5174 and rerun. Bad state: `npm run demo -- --fresh`. Host fails: `npm run smoke`, then the screenshots in `docs/screenshots/` ([PRESENTATION.md](PRESENTATION.md)).
+
+**D28. How is accessibility handled?** Labels on inputs, keyboard-operable dialogs and palette, `aria-live` toasts, contrast from tokens, axe checks in both themes inside the views. Axe was run on the three views only, not on every portal page (backlog).
+
+**D29. What is the bundle budget?** The build fails above 60 kB gzipped per view; the host is about 67 kB gzipped with its stylesheet.
+
+**D30. What is not verified in your area?** Firefox, a real phone, the camera QR scan, CI on GitHub, Docker/Mailpit, and the rehearsal of the talk itself.
