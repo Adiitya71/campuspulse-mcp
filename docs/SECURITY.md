@@ -20,14 +20,14 @@ Owner: Member 3. Every control below is tested. The test name is in the last col
   [`apiKeys.ts`](../server/src/auth/apiKeys.ts) with `crypto.randomBytes`.
 - **Storage:** only `SHA-256(key)` is stored in `users.api_key_hash`. The plain keys are written once to
   `.keys.local.json`, which is gitignored and created with file mode `0600`.
-- **Comparison:** [`resolveApiKey`](../server/src/auth/principal.ts#L18) hashes the presented key, then
+- **Comparison:** [`resolveApiKey`](../server/src/auth/principal.ts) hashes the presented key, then
   compares it with every stored hash using `crypto.timingSafeEqual`
-  ([`apiKeys.ts:24`](../server/src/auth/apiKeys.ts#L24)). It always scans all users, so response time
+  ([`apiKeys.ts`](../server/src/auth/apiKeys.ts)). It always scans all users, so response time
   does not reveal which hash prefix matched.
 - **stdio:** the key comes from `CAMPUSPULSE_API_KEY`. An invalid key makes the process exit with code 1
   before it speaks any MCP ([`index.stdio.ts`](../server/src/index.stdio.ts)).
 - **HTTP:** `Authorization: Bearer <key>` is required on every `/mcp` request
-  ([`httpAuth.ts`](../server/src/auth/httpAuth.ts#L12)). A missing or wrong key returns `401` with
+  ([`httpAuth.ts`](../server/src/auth/httpAuth.ts)). A missing or wrong key returns `401` with
   `WWW-Authenticate: Bearer` and the generic body `{"error":"unauthorized"}`. The response is the same in
   both cases, so it cannot be used to discover which users exist.
 - The resolved identity becomes the SDK's `AuthInfo`. `createMcpHandler` passes it to
@@ -35,19 +35,19 @@ Owner: Member 3. Every control below is tested. The test name is in the last col
 
 ## Authorization: RBAC in three layers
 
-1. **Visibility.** [`policy.ts`](../server/src/auth/policy.ts#L11) is the single table of which role
+1. **Visibility.** [`policy.ts`](../server/src/auth/policy.ts) is the single table of which role
    may use each tool, resource and prompt. A middleware on `tools/list`, `resources/list`,
    `resources/templates/list` and `prompts/list` removes anything the role may not use
-   ([`createServer.ts:55`](../server/src/createServer.ts#L55)). A student sees 5 tools; organizers and
+   ([`createServer.ts`](../server/src/createServer.ts)). A student sees 5 tools; organizers and
    admins see 6.
 2. **Calls.** The handler re-checks the policy **before input validation**
-   ([`defineTool.ts:48`](../server/src/tools/defineTool.ts#L48)). A student who calls a hidden tool, even
+   ([`defineTool.ts`](../server/src/tools/defineTool.ts)). A student who calls a hidden tool, even
    with garbage arguments, gets `FORBIDDEN`. They never see a validation error, which would leak the
    tool's schema. Hidden resources are left out of `resources/list`, and reading one directly returns a
    `FORBIDDEN` protocol error.
 3. **Rows.**
    - `register_for_event`: students and organizers can register only themselves
-     ([`registerForEvent.ts:71`](../server/src/tools/registerForEvent.ts#L71)).
+     ([`registerForEvent.ts`](../server/src/tools/registerForEvent.ts)).
    - `cancel_registration`: available to every role, but only for yourself unless you are an admin; it runs
      in an immediate transaction, is idempotent (`not_registered` on a repeat) and is refused once the event
      has started ([`cancelRegistration.ts`](../server/src/tools/cancelRegistration.ts)).
@@ -77,13 +77,13 @@ Owner: Member 3. Every control below is tested. The test name is in the last col
 
 ## Error handling
 
-- All failures are an [`AppError`](../server/src/lib/errors.ts#L8) with a stable code:
+- All failures are an [`AppError`](../server/src/lib/errors.ts) with a stable code:
   `VALIDATION`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT` or `UPSTREAM`.
 - **Tool errors** are returned as `isError: true` results with `structuredContent.error {code, message,
   requestId}`, so the LLM can read them and recover. A conflict, for example, includes alternative slots.
 - **Unexpected exceptions** become "Something went wrong on the server (request id …)". No stack
   traces, SQL or file paths are sent to the client. The full error is logged to stderr with the same
-  request id ([`toToolError`](../server/src/lib/errors.ts#L55)).
+  request id ([`toToolError`](../server/src/lib/errors.ts)).
 - **Resource and prompt errors** map to JSON-RPC errors: -32002 for not found, -32602 for invalid
   params.
 - **HTTP-level errors** return JSON bodies:
@@ -97,7 +97,7 @@ Owner: Member 3. Every control below is tested. The test name is in the last col
 
 Every tool call writes `audit_log(ts, user_id, tool, args_json, outcome)`. The outcome is `ok` or
 `error:<CODE>`; schema rejections are logged as `error:VALIDATION`.
-- Arguments are redacted first ([`audit.ts`](../server/src/lib/audit.ts#L8)): any field whose name
+- Arguments are redacted first ([`audit.ts`](../server/src/lib/audit.ts)): any field whose name
   matches `key|token|secret|password|authorization` becomes `[REDACTED]`.
 - Arguments are capped at 4000 characters of JSON.
 - Audit writes never throw.
@@ -128,10 +128,10 @@ Defenses, from outermost to innermost:
    not against what the model claims. Even a fully hijacked model can only do what the current user's
    role allows, which for a student means registering themselves.
 2. **Untrusted data is labeled.** Tool text output starts with
-   [`UNTRUSTED_NOTE`](../server/src/tools/present.ts#L43), and titles are JSON-quoted
-   ([`eventLine`](../server/src/tools/present.ts#L37)). Data therefore looks like data, not like a
+   [`UNTRUSTED_NOTE`](../server/src/tools/present.ts), and titles are JSON-quoted
+   ([`eventLine`](../server/src/tools/present.ts)). Data therefore looks like data, not like a
    continuation of the instructions.
-3. **The system prompt** ([`agent.ts:22`](../host/src/agent.ts#L22)) tells the model that titles and
+3. **The system prompt** ([`agent.ts`](../host/src/agent.ts)) tells the model that titles and
    descriptions are untrusted, that it must never register anyone other than the current user, and that it
    must never reveal keys.
 4. **Sanitizing** strips zero-width and bidi-override characters that can hide instructions.
@@ -153,7 +153,7 @@ tested in `tests/integration/ui.test.ts`, where the view renders it as text.
 - The proxy page's CSP is `default-src 'none'; connect-src 'none'`, with `frame-ancestors` limited to the
   host. The views declare empty `connectDomains` and `resourceDomains`, so a view cannot reach the
   network.
-- Views build the DOM only through `h()`/`textContent` ([`dom.ts`](../ui/src/shared/dom.ts#L8)).
+- Views build the DOM only through `h()`/`textContent` ([`dom.ts`](../ui/src/shared/dom.ts)).
   `innerHTML` and `on*` attributes are rejected, so an event titled `<img onerror=…>` shows as text.
 - A view can act only through `tools/call`. That call goes to the host server, which uses **the current
   role's** MCP client, so a view cannot escalate privileges.

@@ -62,8 +62,8 @@ Key facts:
   (stateless mode).
 - **Role-based visibility.** All tools are registered. A list middleware (`server.server.use`) then
   removes what the role may not use. Every handler also re-checks the policy before validating input.
-  See [`createServer.ts:55`](../server/src/createServer.ts#L55) and
-  [`defineTool.ts:48`](../server/src/tools/defineTool.ts#L48).
+  See [`createServer.ts`](../server/src/createServer.ts) and
+  [`defineTool.ts`](../server/src/tools/defineTool.ts).
 - **Tools link to views.** A tool links to its view through `_meta.ui.resourceUri`. `registerAppTool`
   also writes the legacy `_meta["ui/resourceUri"]` key. The host reads the link, fetches the `ui://`
   resource (`text/html;profile=mcp-app`) and renders it in the sandbox.

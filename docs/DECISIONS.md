@@ -47,7 +47,7 @@ test (a real Chromium with the double iframe).
 - It keeps one registration path that is easy to test.
 
 **How:** `server.server.use(method, middleware)` on the four list methods removes entries the role may
-not use ([`createServer.ts:55`](../server/src/createServer.ts#L55)). Handlers re-check the policy
+not use ([`createServer.ts`](../server/src/createServer.ts)). Handlers re-check the policy
 anyway (defense in depth).
 
 ## D4. Authorize before validating input

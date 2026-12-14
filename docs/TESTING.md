@@ -1,6 +1,6 @@
 # Testing and validation
 
-Owner: Member 4 (Host, LLM and Testing). Security tests are co-owned by Member 3.
+Owner: Member 3 (screens, testing and presentation). Server and security tests are co-owned by Member 1.
 
 ## 1. How to run
 
