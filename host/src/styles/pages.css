@@ -802,9 +802,9 @@ body:is(.pg-body, .landing) .hbar-val {
 
 /* ---------------- landing ---------------- */
 body:is(.pg-body, .landing) .landing-wrap {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: var(--sp-5) var(--sp-5) var(--sp-8);
+  max-width: none;
+  margin: 0;
+  padding: 0;
 }
 body:is(.pg-body, .landing) .landing-nav {
   display: flex;
@@ -831,7 +831,7 @@ body:is(.pg-body, .landing) .landing-hero p {
 body:is(.pg-body, .landing) .landing-cta {
   display: flex;
   gap: var(--sp-3);
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
 }
 body:is(.pg-body, .landing) .features {
@@ -851,7 +851,6 @@ body:is(.pg-body, .landing) .landing-foot {
   margin-top: var(--sp-8);
   color: var(--text-3);
   font-size: 13px;
-  text-align: center;
 }
 
 body:is(.pg-body, .landing) .banner[hidden],

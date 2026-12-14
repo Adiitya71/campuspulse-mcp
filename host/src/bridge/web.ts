@@ -11,6 +11,7 @@ import './zodJitless.js'; // must stay first
 import '../../../ui/src/styles/tokens.css';
 import '../styles/fonts.css';
 import '../styles/app.css';
+import '../styles/design.css';
 import { onBusy, renderWelcome, send } from './chat.js';
 import { initComposer, setBusy, setHint } from './composer.js';
 import { $, el, hydrateIcons, initials, MOD, transition, typing } from './dom.js';

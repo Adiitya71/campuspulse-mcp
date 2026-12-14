@@ -93,7 +93,8 @@ export async function startHost(
   const landing = loadPage('landing.html', ['styles.css', 'landing.js']);
   const portal = loadPage('portal.html', ['styles.css', 'portal.js']);
   const adminPage = loadPage('admin.html', ['styles.css', 'admin.js']);
-  const pages = [index, authPage, landing, portal, adminPage];
+  const styleguide = loadPage('styleguide.html', ['styles.css', 'styleguide.js']);
+  const pages = [index, authPage, landing, portal, adminPage, styleguide];
   const mcpTarget = cfg.MCP_TRANSPORT === 'http' ? cfg.MCP_URL : 'a local stdio server process';
 
   // ---------------- main app ----------------
@@ -151,6 +152,8 @@ export async function startHost(
   let indexGz: Buffer | undefined;
   app.get(['/app', '/app/*splat'], send(portal));
   app.get(['/admin', '/admin/*splat'], send(adminPage));
+  // Development aid: every design-system component in both themes (static, no data).
+  app.get('/dev/styleguide', send(styleguide));
   // Account pages: one small page, routed in the browser (sign up, log in, verify, reset, profile).
   app.get(
     ['/login', '/signup', '/verify-email', '/verify-phone', '/forgot', '/reset', '/profile'],

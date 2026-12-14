@@ -9,6 +9,7 @@ import '../../../ui/src/styles/tokens.css';
 import '../styles/fonts.css';
 import '../styles/app.css';
 import '../styles/pages.css';
+import '../styles/design.css';
 import { ApiError, el, pageStatus, startSession } from './kit.js';
 import { attendeesPage, analyticsPage, editLoader, eventFormPage, hostedPage } from './portal/organizer.js';
 import { browsePage, myEventsPage } from './portal/events.js';

@@ -10,7 +10,40 @@
     <script type="module" src="/auth.js"></script>
   </head>
   <body class="auth-body">
-    <main id="root" class="auth-main" aria-live="polite"></main>
+    <div class="auth-shell">
+      <aside class="auth-sky" id="sky" aria-label="CampusPulse">
+        <div class="auth-sky-inner">
+          <a class="auth-logo" href="/">
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+              <path
+                d="M3 12h4l2.5-6 5 12L17 12h4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            CampusPulse
+          </a>
+          <div>
+            <p class="sky-badge" id="sky-badge"></p>
+            <h2>Plan campus life around the weather</h2>
+          </div>
+          <ul class="facts">
+            <li><b>47</b> events in the next 30 days</li>
+            <li><b>8</b> venues, indoor and outdoor</li>
+            <li><b>0</b> double bookings, ever</li>
+          </ul>
+        </div>
+      </aside>
+      <div>
+        <div class="auth-sky-mobile" id="sky-mobile">
+          <a class="auth-logo" href="/">CampusPulse</a>
+        </div>
+        <main id="root" class="auth-main" aria-live="polite"></main>
+      </div>
+    </div>
     <noscript>CampusPulse needs JavaScript.</noscript>
   </body>
 </html>

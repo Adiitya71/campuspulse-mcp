@@ -8,6 +8,7 @@ import { defineConfig, type Plugin } from 'vite';
 const FONTS = [
   '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
   '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2',
+  '@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2',
 ];
 const emitFonts: Plugin = {
   name: 'campuspulse-fonts',
@@ -42,6 +43,7 @@ export default defineConfig({
         portal: path.resolve(import.meta.dirname, 'src/pages/portal.ts'),
         admin: path.resolve(import.meta.dirname, 'src/pages/admin.ts'),
         landing: path.resolve(import.meta.dirname, 'src/pages/landing.ts'),
+        styleguide: path.resolve(import.meta.dirname, 'src/pages/styleguide.ts'),
       },
       output: {
         format: 'es',

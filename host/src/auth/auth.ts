@@ -9,6 +9,8 @@ import '../bridge/zodJitless.js'; // keep the same CSP-safe zod setup as the mai
 import '../../../ui/src/styles/tokens.css';
 import '../styles/fonts.css';
 import '../styles/app.css';
+import '../styles/design.css';
+import { mountSky } from '../pages/sky.js';
 import { MIN_PASSWORD_LENGTH, passwordScore } from '../../../server/src/accounts/strength.js';
 import { apiBase, silentRefresh } from '../bridge/session.js';
 import { getToken, setToken } from '../bridge/token.js';
@@ -61,16 +63,89 @@ async function api(path: string, method = 'GET', body?: unknown, bearer?: string
 
 // ---------------------------------------------------------------- form building blocks
 function field(id: string, label: string, opts: Record<string, string | boolean> = {}, hint?: string) {
-  const input = h('input', { id, name: id, class: 'input', ...opts });
-  const wrap = h(
-    'div',
-    { class: 'auth-field' },
-    h('label', { for: id }, label),
-    input,
-    hint ? h('small', { class: 'auth-hint', id: id + '-hint' }, hint) : null,
-  );
+  // A six-digit numeric code is drawn as six cells (one real input, so paste and autofill just work).
+  const isOtp = opts.maxlength === '6' && opts.inputmode === 'numeric';
+  const isPassword = opts.type === 'password';
+  // A floating label needs an empty-looking placeholder (' '); a real placeholder is shown only while focused.
+  const realPlaceholder = typeof opts.placeholder === 'string' ? opts.placeholder : '';
+  const input = h('input', {
+    id,
+    name: id,
+    class: isOtp ? 'input otp' : 'input',
+    ...opts,
+    ...(isOtp ? {} : { placeholder: ' ' }),
+  });
+  if (realPlaceholder && !isOtp) {
+    input.addEventListener('focus', () => (input.placeholder = realPlaceholder));
+    input.addEventListener('blur', () => (input.placeholder = ' '));
+  }
+  const floating = !isOtp;
+  const wrap = h('div', {
+    class: 'auth-field' + (floating ? ' floating' : '') + (isPassword ? ' has-reveal' : ''),
+  });
+  const lab = h('label', { for: id }, label);
+  const err = h('small', { class: 'field-error', id: id + '-err', 'aria-live': 'polite' });
+  // Floating labels sit AFTER the input so CSS (:placeholder-shown) can lift them; plain labels sit before.
+  if (floating) wrap.append(input, lab);
+  else wrap.append(lab, input);
+  if (isPassword) {
+    const eye = h('button', {
+      type: 'button',
+      class: 'reveal',
+      'aria-label': 'Show password',
+      'aria-pressed': 'false',
+    });
+    eye.textContent = '';
+    eye.append(eyeIcon());
+    eye.addEventListener('click', () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      eye.setAttribute('aria-pressed', String(show));
+      eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    });
+    wrap.append(eye);
+  }
+  if (hint) wrap.append(h('small', { class: 'auth-hint', id: id + '-hint' }, hint));
+  wrap.append(err);
   if (hint) input.setAttribute('aria-describedby', id + '-hint');
+  // Inline validation once the person leaves the field (never while still typing the first time).
+  input.addEventListener('blur', () => {
+    const bad = input.value !== '' && !input.checkValidity();
+    input.setAttribute('aria-invalid', String(bad));
+    err.textContent = bad ? input.validationMessage : '';
+  });
+  input.addEventListener('input', () => {
+    if (input.getAttribute('aria-invalid') === 'true' && input.checkValidity()) {
+      input.setAttribute('aria-invalid', 'false');
+      err.textContent = '';
+    }
+    if (isOtp) input.value = input.value.replace(/\D/g, '').slice(0, 6); // digits only, also after a paste
+  });
   return { wrap, input };
+}
+
+/** Eye icon (Lucide "eye" path), built with the DOM so nothing is parsed from a string. */
+function eyeIcon(): SVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '20');
+  svg.setAttribute('height', '20');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of [
+    'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z',
+    'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  ]) {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
 }
 
 function strengthMeter(input: HTMLInputElement) {
@@ -104,6 +179,27 @@ function message(box: HTMLElement, text: string, kind: 'error' | 'ok' = 'error')
   box.textContent = text;
   box.dataset.kind = kind;
   box.hidden = !text;
+  if (text && kind === 'ok') box.prepend(checkMark());
+}
+
+/** Small animated check for success messages (drawn with the DOM, respects reduced motion via CSS). */
+function checkMark(): SVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '3');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('auth-check');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', 'M5 13l4 4L19 7');
+  svg.append(p);
+  return svg;
 }
 
 function card(title: string, lead: string | null, ...body: Child[]) {
@@ -134,12 +230,16 @@ function onSubmit(form: HTMLFormElement, msg: HTMLElement, run: () => Promise<Re
     e.preventDefault();
     const btn = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
     btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
     message(msg, '');
     void run()
       .then((r) => {
         if (r && !r.ok) message(msg, String(r.data.message ?? 'Something went wrong. Try again.'));
       })
-      .finally(() => (btn.disabled = false));
+      .finally(() => {
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+      });
   });
 }
 
@@ -685,6 +785,10 @@ async function profilePage() {
 
 // ---------------------------------------------------------------- boot
 async function main() {
+  const sky = document.getElementById('sky');
+  if (sky) mountSky(sky, document.getElementById('sky-badge') ?? undefined);
+  const skyM = document.getElementById('sky-mobile');
+  if (skyM) mountSky(skyM);
   const cfg = (await (await fetch('/api/config')).json()) as { authUrl: string | null; demoMode: boolean };
   if (!cfg.authUrl)
     return void card('Accounts unavailable', 'This host runs without an account API (MCP_TRANSPORT=stdio).');

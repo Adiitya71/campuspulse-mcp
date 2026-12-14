@@ -35,19 +35,61 @@
         <a class="btn primary" href="/signup">Sign up</a>
       </header>
       <main id="main">
-        <section class="landing-hero">
-          <h1>Campus events, planned around the weather</h1>
-          <p>
-            CampusPulse helps students find and join events, and helps organizers pick the best time and
-            place. Ask in plain language or browse, and it knows the forecast and the free seats.
-          </p>
-          <div class="landing-cta">
-            <a class="btn primary" href="/signup">Create your account</a>
-            <a class="btn" href="/login">I already have one</a>
-            <a class="btn ghost" id="demo-link" href="/app/chat" hidden>Try the demo</a>
+        <section class="hero" id="sky" aria-label="CampusPulse">
+          <div class="hero-grid">
+            <div>
+              <p class="sky-badge" id="sky-badge"></p>
+              <h1>Plan campus life around the weather</h1>
+              <p class="lead">
+                CampusPulse helps students find and join events, and helps organizers pick the best time and
+                place. Ask in plain language or browse: it knows the forecast and the free seats.
+              </p>
+              <div class="landing-cta">
+                <a class="btn primary" href="/signup">Create your account</a>
+                <a class="btn" href="/login">I already have one</a>
+                <a class="btn ghost" id="demo-link" href="/app/chat" hidden>Try the demo</a>
+              </div>
+            </div>
+            <div class="preview" aria-label="A preview of the chat">
+              <div class="bubble me">Any outdoor events this weekend?</div>
+              <span class="step-chip">✓ searched events · checked weather</span>
+              <div class="mini-event">
+                <div class="row">
+                  <span class="badge accent">sports</span>
+                  <span class="weather-chip" data-weather="clear">Clear · 10% rain</span>
+                </div>
+                <strong>Inter-department Cricket</strong>
+                <span class="seat-bar"><span class="seat-fill"></span></span>
+                <small>12 of 40 seats left · Central Lawn</small>
+              </div>
+              <div class="bubble bot typing" aria-hidden="true"><i></i><i></i><i></i></div>
+            </div>
           </div>
         </section>
-        <section class="features" aria-label="What you can do">
+        <section class="section reveal-on-scroll" aria-label="How it works">
+          <p class="eyebrow">How it works</p>
+          <h2>Three steps, no notice board</h2>
+          <div class="steps">
+            <div class="card">
+              <span class="step-num">1</span>
+              <h3>Ask or browse</h3>
+              <p>
+                Type what you want, or filter by category and date. Seats and rain chance are on every card.
+              </p>
+            </div>
+            <div class="card">
+              <span class="step-num">2</span>
+              <h3>Register in one tap</h3>
+              <p>Full? Join the waitlist and get promoted the moment a seat opens.</p>
+            </div>
+            <div class="card">
+              <span class="step-num">3</span>
+              <h3>Show your ticket</h3>
+              <p>A signed QR ticket gets you in. Organizers check you in once, never twice.</p>
+            </div>
+          </div>
+        </section>
+        <section class="features section reveal-on-scroll" aria-label="What you can do">
           <article class="card feature">
             <h2>Find and join</h2>
             <p>
@@ -69,6 +111,39 @@
               allows.
             </p>
           </article>
+        </section>
+        <section class="section reveal-on-scroll" aria-label="Built on MCP">
+          <p class="eyebrow">Built on MCP</p>
+          <h2>One server, many hosts</h2>
+          <div
+            class="card mcp-diagram"
+            role="img"
+            aria-label="Host connects to the MCP server, which exposes tools"
+          >
+            <div class="mcp-node"><b>Host</b>chat app, Claude, VS Code</div>
+            <span class="mcp-link"></span>
+            <div class="mcp-node"><b>MCP server</b>roles, audit, limits</div>
+            <span class="mcp-link"></span>
+            <div class="mcp-node"><b>13 tools</b>search, register, check in…</div>
+          </div>
+        </section>
+        <section class="section reveal-on-scroll" aria-label="Roles">
+          <p class="eyebrow">Made for</p>
+          <h2>Students, organizers and admins</h2>
+          <div class="roles">
+            <div class="card role-card">
+              <h3>Student</h3>
+              <p>Discover, register, waitlist, tickets, calendar feed, notifications.</p>
+            </div>
+            <div class="card role-card">
+              <h3>Organizer</h3>
+              <p>Create and edit events, best-slot ranking, attendees, door check-in, analytics.</p>
+            </div>
+            <div class="card role-card">
+              <h3>Admin</h3>
+              <p>Users, approvals, venues, audit log, health, with two-factor sign-in.</p>
+            </div>
+          </div>
         </section>
       </main>
       <footer class="landing-foot">

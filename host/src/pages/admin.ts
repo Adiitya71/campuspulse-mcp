@@ -9,6 +9,7 @@ import '../../../ui/src/styles/tokens.css';
 import '../styles/fonts.css';
 import '../styles/app.css';
 import '../styles/pages.css';
+import '../styles/design.css';
 import { dashboardPage } from './admin/dashboard.js';
 import { eventsPage, registrationsPage, venuesPage } from './admin/content.js';
 import { auditPage, healthPage, settingsPage } from './admin/system.js';

@@ -80,6 +80,14 @@ function hookLive(): void {
             capacity: Number(card.dataset.capacity ?? 0),
             waitlist_size: m.waitlist,
           });
+        const bar = card.querySelector<HTMLElement>('.seat-bar');
+        const cap = Number(card.dataset.capacity ?? 0);
+        if (bar && cap > 0) {
+          const used = Math.round(((cap - m.seats_left) / cap) * 100);
+          bar.style.setProperty('--fill', String(used));
+          if (used >= 85) bar.dataset.level = 'high';
+          else delete bar.dataset.level;
+        }
       });
     if (m.type === 'waitlist') {
       if (m.promoted) toast('A seat opened up. Check My events.', 'success');
@@ -88,14 +96,30 @@ function hookLive(): void {
   });
 }
 
+/** clear / cloud / rain, from the rain chance: drives the card's colored edge and the weather chip. */
+function conditionOf(w: Weather): 'clear' | 'cloud' | 'rain' {
+  const rain = w?.available ? (w.rain_probability ?? 0) : 0;
+  return rain >= 60 ? 'rain' : rain >= 30 ? 'cloud' : 'clear';
+}
+
 function weatherBadge(w: Weather): Child {
   if (!w) return null;
   if (!w.available) return badge('Forecast unavailable', 'neutral');
   const rain = w.rain_probability ?? 0;
-  const b = badge(`${rain}% rain`, rain >= 60 ? 'bad' : rain >= 30 ? 'warn' : 'ok');
-  b.prepend(icon('cloud-rain', 12));
+  const b = el('span', 'weather-chip', icon(rain >= 60 ? 'cloud-rain' : 'cloud-rain', 12), `${rain}% rain`);
+  b.dataset.weather = conditionOf(w);
   b.title = w.summary ?? '';
   return b;
+}
+
+/** Thin bar showing how full the event is (purely visual; the text next to it carries the numbers). */
+function seatBar(e: Pick<EventCard, 'seats_left' | 'capacity'>): HTMLElement {
+  const used = e.capacity > 0 ? Math.round(((e.capacity - e.seats_left) / e.capacity) * 100) : 0;
+  const bar = el('div', 'seat-bar', el('span'));
+  bar.setAttribute('aria-hidden', 'true');
+  bar.style.setProperty('--fill', String(used));
+  if (used >= 85) bar.dataset.level = 'high';
+  return bar;
 }
 
 /** One event as a card, with the right button for the viewer. `onChange` re-renders after an action. */
@@ -188,6 +212,7 @@ export function eventCardEl(
       `${fmtDate(e.starts_at)} · ${fmtTime(e.starts_at)}–${fmtTime(e.ends_at)}`,
     ),
     el('p', 'event-meta', icon('pin', 14), e.venue.name),
+    seatBar(e),
     el(
       'p',
       'event-meta',
@@ -200,6 +225,8 @@ export function eventCardEl(
     actions,
   );
   card.setAttribute('aria-label', e.title);
+  if (e.weather?.available) card.dataset.weather = conditionOf(e.weather);
+  card.dataset.category = e.category;
   card.dataset.eventId = String(e.id);
   card.dataset.capacity = String(e.capacity);
   hookLive();
