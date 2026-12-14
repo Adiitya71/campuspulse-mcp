@@ -1,60 +1,59 @@
 # Presentation and demo
 
-## 10-slide outline (about 8 minutes, plus a 5-minute demo)
+Three speakers: **M1** backend and MCP server lead, **M2** host app and AI lead, **M3** screens, testing and
+presentation lead. The step-by-step live script is [DEMO.md](DEMO.md); this file is the slide plan and the fallbacks.
+
+## 10-slide outline (about 8 minutes, plus the 5-minute demo)
 
 | # | Slide | Speaker | Speaker notes |
 |---|---|---|---|
-| 1 | **CampusPulse**: weather-aware campus events as an MCP App | M1 | One line: "Find, register for and schedule campus events by chatting, with real weather." |
-| 2 | The problem | M1 | Scattered notices, double-booked venues, rained-out outdoor events, no capacity control |
-| 3 | Why MCP | M4 | One server works with any host (Claude, VS Code, ours). Tools, resources, prompts and UI are all standard. |
-| 4 | Architecture: host, client, server | M4 | Use the diagram from ARCHITECTURE.md. Point at the transports: stdio locally, HTTP when deployed. |
-| 5 | The server: 13 tools, 4 resources, 2 prompts | M1 | Mention conflict detection, the rain-penalized slot ranking, and SQLite transactions |
-| 6 | MCP Apps: `ui://` views | M2 | Three views; `_meta.ui.resourceUri`; a double-iframe sandbox; `callServerTool` from the Register button |
-| 7 | Security | M3 | API keys stored as hashes, 3-layer RBAC, authorize-before-validate, HTTP hardening, prompt-injection defenses |
-| 8 | LLM loop and inspector | M4 | Gemini or the mock; the inspector shows every JSON-RPC message |
-| 9 | Testing | M4 | 101 tests, a 21-check smoke run, 9-step browser e2e, a bug log of 10 real bugs |
-| 10 | Results and next steps | M3 | Rubric map; OAuth, waitlists, deployment |
+| 1 | **CampusPulse**: a campus event app built on MCP | M3 | One line: "Find, register for and manage campus events by chatting or by clicking, with real weather and real accounts." |
+| 2 | The problem | M3 | Scattered notices, double-booked venues, rained-out events, full events with no fallback, no proof at the door |
+| 3 | Why MCP | M2 | One server works with any host (Claude, VS Code, our own). Tools, resources, prompts and UI are standard. |
+| 4 | Architecture: host, client, server | M2 | Diagram from ARCHITECTURE.md. Stdio locally, Streamable HTTP when deployed; the browser pages use `/api`, the chat uses `/mcp`. |
+| 5 | The server: 13 tools (students see 7), 4 resources, 2 prompts | M1 | Conflict detection, rain-penalized slots, SQLite `BEGIN IMMEDIATE`, one service layer shared by tools, REST and the console |
+| 6 | Accounts and security | M1 | argon2id, 15-minute tokens with a rotating refresh cookie, mandatory admin 2FA, three-layer role checks, 15 attack tests |
+| 7 | Waitlist, tickets and live updates | M1 | A cancel promotes the next student in the same transaction; signed QR ticket; check-in once per person; SSE |
+| 8 | The chat host and MCP Apps | M2 | Tool-calling loop with hard limits; Gemini or the offline mock; the inspector shows every JSON-RPC message; `ui://` views in a double-iframe sandbox |
+| 9 | Testing | M3 | 256 vitest tests plus browser suites in Chromium and WebKit, a 200-user race for 10 seats, and what we did **not** verify |
+| 10 | Results and next steps | M3 | Rubric map; OAuth for `/mcp` (skipped on purpose), real Gemini and SMS, scale-out |
 
-## 5-minute live demo script
+## Live demo
 
-**Setup** (before the talk): `npm run dev:all` (seeds, builds and starts everything), then open
-http://127.0.0.1:5173 with the inspector open. Use the mock LLM unless a Gemini key has been tested.
+Run `npm run demo` first; it prints the logins. Follow the 5-minute table in [DEMO.md](DEMO.md): sign up and
+verify, register, waitlist and live promotion, chat (events board view), organizer check-in, admin console.
 
-| Time | Who | Click or type | Expected result | Say |
-|---|---|---|---|---|
-| 0:00 | M4 | Role: **student**, then click "Find tech events" | Chat reply plus the events board view; the inspector shows `tools/list` (5 tools) and `tools/call search_events` | "The student only sees 3 tools; the list is filtered server-side." |
-| 0:45 | M2 | Click **Register** on any card in the board | The card shows "Registered", and seats drop by one. The inspector shows a bridge `tools/call register_for_event`. | "This call came from inside the sandboxed view, through the host, with the student's key." |
-| 1:30 | M1 | Type "Tell me about event #13" | Cricket Tournament with its forecast (outdoor venue) | "Live Open-Meteo, cached and validated." |
-| 2:00 | M3 | Type "Show registration analytics" as the student | A polite refusal: the tool isn't available to the role | "Even if the model tried, the server returns FORBIDDEN." |
-| 2:30 | M1 | Role: **organizer**, then click "Best slot for a 2h event at the Central Lawn" | The schedule view with ranked slots; rainy days score lower | "Score = 100 − 0.6 × rain%; outdoor venues are penalized." |
-| 3:30 | M2 | Click "Show registration analytics" | The dashboard bar chart (own events only); toggle the table | "Organizers see their own events; admins see all." |
-| 4:15 | M3 | Toggle the theme, then point at the inspector's JSON-RPC log | Views re-theme via host context | "Every message is real JSON-RPC 2.0." |
-| 4:45 | all | Return to slide 10 | | |
+For the chat part, with the inspector open:
 
-**Fallbacks**
-- **No internet:** start with `WEATHER_DISABLED=1 npm run start:host`. Weather shows "unavailable" and
-  everything else works. Say: "graceful degradation".
-- **Gemini fails:** keep `LLM_PROVIDER=mock` (the default). The MCP traffic is identical.
-- **The host fails to start:** run `npm run smoke` live (21 checks, about 20 s), then show
-  `docs/screenshots/*.png`.
-- **The laptop fails:** present screenshots from `docs/screenshots/` and TEST_RESULTS.md.
+| Step | Who | Do | Say |
+|---|---|---|---|
+| Student chat | M2 | `show tech events this week` | "A student sees 7 of 13 tools; the list is filtered on the server." The inspector shows `tools/list` and `tools/call search_events`. |
+| Register from the view | M3 | click **Register** on a card | "This call came from inside the sandboxed view, through the host, with the student's token." |
+| Refusal | M2 | `show registration analytics` as a student | "Even if the model asked, the server answers FORBIDDEN." |
+| Organizer | M1 | `best slot for a 2h event at the Central Lawn` | The schedule view; rainy days score lower. "Score = 100 - 0.6 x rain% for outdoor venues." |
+| Analytics | M3 | `show analytics` | The dashboard chart (own events only; admins see all). |
+
+## Fallbacks
+
+- **No internet:** start with `WEATHER_DISABLED=1`; weather shows "unavailable", everything else works.
+- **Gemini fails or no key:** keep `LLM_PROVIDER=mock` (the default). The MCP traffic is identical.
+- **Port busy:** `for p in 3001 5173 5174; do lsof -ti tcp:$p | xargs kill -9; done`, then `npm run demo`.
+- **Wrong state in the demo data:** `npm run demo -- --fresh`.
+- **Host will not start:** run `npm run smoke` live (21 checks), then show `docs/screenshots/`.
+- **Laptop fails:** present the screenshots and [TEST_RESULTS.md](TEST_RESULTS.md).
+- Use `127.0.0.1`, not `localhost`.
 
 ## One-page cheat sheet
 
 ```
-Host (host/)  ── LLM loop (agent.ts, MAX_STEPS=6) ── Gemini | Mock
-   │  one MCP Client per role (mcpClient.ts), InspectingTransport → SSE inspector
-   ├─ stdio: spawn server, key in env, logs on stderr
-   └─ HTTP: POST /mcp, Bearer key, stateless; /healthz public
+Browser pages  ->  /auth (accounts)   /api (portal + admin REST, bearer token only)   /stream (SSE)
+Chat host      ->  /mcp  (API key or access token)  tools filtered by role
+Host (host/)   ── agent.ts loop (limits: 30s model, 20s tool, 90s turn, 4 calls/step, repeats stopped) ── Gemini | Mock
 Server (server/src)
-   createServer(deps, principal) → list filter middleware (POLICY)
-   tool call: policy (before validation) → zod → run → audit → toToolError
-   tools: search_events, get_event_details, register_for_event, cancel_registration, my_registrations | create_event, suggest_best_slot, event_analytics
-   resources: campus://venues, campus://events/{id}, campus://policies/event-rules, campus://audit/recent (admin)
-   prompts: plan_event, weekly_digest      ui://campuspulse/{events,schedule,dashboard}.html
-   weather: Open-Meteo, 5s timeout, 1 retry, 10-min cache, zod, never throws
-   SQLite: parameterized SQL, BEGIN IMMEDIATE, UNIQUE(event,user), WAL
-UI: single-file HTML, App ↔ AppBridge over postMessage, proxy :5174 → srcdoc sandbox=allow-scripts (origin null)
-Security: SHA-256 key hashes + timingSafeEqual, helmet, Host/Origin checks, CORS allow-list, 64KB, rate limit
-Tests: 101 vitest (39 unit / 39 integration / 23 security), smoke 21, e2e 9
+   tool call: policy (before validation) -> zod strict -> idempotency -> run -> audit -> error mapper
+   services: eventsService, waitlist, tickets, outbox, bus, recommendations, calendar, weatherAlerts, privacy, jobs
+   SQLite: parameterized SQL, BEGIN IMMEDIATE, UNIQUE/PRIMARY KEYs for registrations, waitlist, check-ins, WAL
+UI: single-file HTML views, App <-> AppBridge over postMessage, proxy :5174 -> srcdoc sandbox=allow-scripts
+Security: argon2id, JWT HS256 15 min, rotating refresh cookie + CSRF, TOTP for admins, HMAC tickets, rate limits
+Tests: 256 vitest (78 unit / 134 integration / 44 security), test:ui 55, test:portal 24, smoke 21, test:load
 ```

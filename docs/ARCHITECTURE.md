@@ -249,7 +249,7 @@ flowchart TB
     Bus["LiveBus (SSE)"]
     Jobs["jobs: outbox, reminders, weather alerts, purge"]
   end
-  DB[("SQLite: 23 tables, WAL")]
+  DB[("SQLite: 21 tables + migrations, WAL")]
   Portal --> Auth & Api
   Portal -. SSE .-> Api
   Chat --> Mcp

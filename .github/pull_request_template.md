@@ -4,10 +4,9 @@
 
 ## Area
 
-- [ ] Server (tools/resources/prompts/DB): Member 1
-- [ ] UI / MCP Apps: Member 2
-- [ ] Security / auth / deploy: Member 3
-- [ ] Host / LLM / tests / CI: Member 4
+- [ ] Backend and MCP server (tools, DB, accounts, security, deploy): Member 1
+- [ ] Host app and AI (agent loop, LLM, bridge, sandbox): Member 2
+- [ ] Screens, testing and presentation (ui views, pages, tests, CI): Member 3
 
 ## Checklist
 

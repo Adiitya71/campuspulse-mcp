@@ -2,9 +2,9 @@
 
 CampusPulse has real accounts. The account API lives on the MCP server (`/auth/*`, code in
 `server/src/accounts/`); the host serves the pages (`/login`, `/signup`, `/verify-email`, `/verify-phone`,
-`/forgot`, `/reset`, `/profile`; code in `host/src/auth/`). MCP authorization with OAuth 2.1 is milestone M2
-and is not built yet: today `/mcp` accepts either an API key (scripts, demo mode) or the signed access token
-below.
+`/forgot`, `/reset`, `/profile`; code in `host/src/auth/`). MCP authorization with OAuth 2.1 (milestone M2) was
+deliberately skipped in v2: `/mcp` accepts either an API key (scripts, demo mode) or the signed access token
+below, and both keep working.
 
 ## The flow
 
@@ -57,5 +57,49 @@ app runs in production or on https (`COOKIE_SECURE=auto`); browsers do not accep
 - Two tabs refreshing at the same instant can trip reuse detection and log both out (strict by design).
 - The access token is a bearer credential until it expires (15 min), except that logout, password reset and
   reuse detection revoke its session immediately (checked on every `/mcp` call).
-- Organizer approval by an admin (M3) is not built: choosing "organizer" at sign-up only records a request.
+- Choosing "organizer" at sign-up only records a request; an admin approves it in the console (M3), and the
+  role changes only then.
 - Twilio and SMTP adapters are written but only exercised against fakes and Mailpit, not a real provider.
+
+## Tickets and check-in (M5)
+
+A ticket proves "this account is registered for this event" without a database lookup at the door.
+
+| Question | Answer | Where |
+| --- | --- | --- |
+| What is it? | `v1.<base64url(event:user:expiry)>.<HMAC-SHA256>`; the QR code is that string | `services/tickets.ts` |
+| Which key signs it? | An HMAC key derived from the auth secret with the label `campuspulse:ticket:v1`, so a ticket can never pass as a JWT or an OTP | `tickets.ts` `key()` |
+| Who can get one? | Only the registered student, for a live event (`GET /api/events/:id/ticket`); the server returns the token and a QR SVG | `liveRoutes.ts` |
+| When does it expire? | When the event ends. Doors open 2 hours before the start; a scan outside the window is refused | `tickets.ts` (`EARLY_MS`) |
+| Who can scan? | The organizer of that event, or an admin (REST `POST /api/events/:id/check-in`, or the `check_in` tool). A student gets 403 | `organizerRoutes.ts`, `tools/checkIn.ts` |
+| What does the server verify? | Format, signature (constant time), expiry, registration still exists, event not cancelled, the scanner owns the event | `tickets.ts` `verifyTicket`, `checkIn` |
+| Double scan? | `checkins` has primary key `(event_id, user_id)`; the second insert fails and returns CONFLICT `ALREADY_CHECKED_IN` | `003_m5.sql` |
+| Manual entry | Organizer picks the attendee from the list instead of scanning; same checks, same table | `check-in` page |
+
+Tests: `tests/integration/m5core.test.ts` (forged, edited, expired, wrong-event, double scan, wrong organizer) and
+`tests/security/attacks.test.ts` (ticket replay).
+
+## Background jobs (M5)
+
+Started once by the HTTP server (`services/jobs.ts`); tests call the functions directly. Timers are `unref`'d and
+each run is wrapped so one failure cannot stop the schedule.
+
+| Job | Every | What it does |
+| --- | --- | --- |
+| Outbox flush | 15 s | sends queued email and SMS; failures retry after 30 s, doubling, capped at 1 h; after 6 attempts the row is `dead` |
+| Weather alerts | 30 min | when an upcoming outdoor event with registrations has a forecast of 60% rain or more, tells the organizer (with a better slot) and every registered student; once per event per day |
+| Purge | 1 h | anonymizes accounts deleted more than 30 days ago; removes idempotency keys older than 24 h |
+
+Account and session cleanup is not a job: refresh tokens and OTPs expire by timestamp when they are checked.
+
+## Data export and account deletion (M5)
+
+| Action | Route | Rules |
+| --- | --- | --- |
+| Export | `GET /api/me/export` | the caller's own data only, as one JSON file: profile, registrations, waitlist, check-ins, notifications and preferences, role requests, last 500 activity rows, sessions. Never password hashes or secrets. Audited |
+| Delete | `DELETE /api/me` with `{ password, confirm: "DELETE" }` | needs the password again even with a valid token; 5 wrong passwords in 10 minutes block it |
+| What delete does at once | account suspended, all sessions revoked, upcoming registrations cancelled (seats and waitlist move on), waitlist and calendar feed removed | `services/privacy.ts` |
+| Refused when | the user is an admin (another admin must change the role first), or still organizes an upcoming event | 403 / 409 |
+| After 30 days | `purgeDeleted` replaces the name with "Deleted user", the email with `purged-<id>@deleted.invalid`, and deletes notifications, preferences, waitlist, check-ins, outbox, registrations, OTPs, devices, TOTP backup codes, refresh tokens and idempotency rows; audit arguments become `{"purged":true}` | counts and history stay correct |
+
+Until the purge runs, an admin can still see the soft-deleted row; the user cannot log in.

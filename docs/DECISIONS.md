@@ -296,3 +296,91 @@ behind the API key (tested with a forged `user_id`). It reuses the events view i
 (`scope: "mine"` in the result), so there is no fourth view bundle. Cancelling there waits for the server
 and reloads the list instead of flipping optimistically, because the row must disappear. Known limit:
 host shortcuts (⌘K and the single keys) do not fire while keyboard focus is inside a view's iframe.
+
+# Version 2 decisions (M1 to M6)
+
+## D29. Node 24.7 or newer, and why the Dockerfile and CI changed
+
+Password hashing uses Node's built-in `crypto.argon2` (D30), which exists from Node 24.7. The Dockerfile and the CI
+workflow still said Node 22, so both would have failed at the first login test, and nothing had caught it because
+the local machine runs a newer Node. `engines` is now `>=24.7`, the Docker image and CI use Node 24, and there is
+an `.nvmrc`. Lesson: pin the runtime in the same place the code depends on it.
+
+## D30. argon2id from `node:crypto`, not an npm package
+
+A native add-on needs a compiler on every machine and in Docker. The built-in has no install step. Parameters are
+the OWASP minimum for argon2id (19 MiB, 2 passes, 1 lane) and the result is a PHC string, so they can be raised
+later without a migration. Cost: Node 24.7+ is required (D29).
+
+## D31. Bearer-only `/api`, cookies only for refresh
+
+The portal API never reads cookies, so a cross-site form cannot act as the user: there is no ambient credential
+to forge. The only cookie is the httpOnly refresh token, used by `/auth/refresh` and `/auth/logout`, which also
+need an allowed Origin and an HMAC CSRF header. Cost: the page must hold the 15-minute access token in memory and
+refresh on reload.
+
+## D32. Skip M2 (OAuth for `/mcp`)
+
+By decision of the project owner, `/mcp` keeps accepting API keys and signed access tokens. OAuth 2.1 is described
+in SECURITY.md as the production path but is not built; every test that uses keys still passes.
+
+## D33. One service layer for tools, REST and the console
+
+`eventsService.ts`, `waitlist.ts` and `tickets.ts` are the only places that create, cancel, promote or check in.
+The MCP tool, the portal route and the admin console call them. This is why a rule (a venue clash, a seat limit,
+an ownership check) is written once and tested once. Cost: routes are thin and logic sits one file away.
+
+## D34. Waitlist promotion inside the cancel transaction
+
+When a seat frees up, the first waitlisted student is promoted in the same `BEGIN IMMEDIATE` transaction. A
+separate "promote later" job would leave a gap in which a new registrant could take the seat, or two cancellations
+could promote the same person. The load test (200 racers, 10 seats) and the tests check this.
+
+## D35. Signed tickets instead of a lookup code
+
+A ticket is `v1.<event:user:expiry>.<HMAC>` under a key derived from the auth secret with a domain label. The scanner
+does not need the database to know the ticket is genuine, but it still checks that the registration exists, because a
+cancelled registration must not get in. Double scans are stopped by a primary key, not by application code.
+
+## D36. Outbox with retry, and quiet hours that defer only email and SMS
+
+Sending mail inside a request makes the request as slow and as fragile as the mail server. Messages are written to a
+table and sent by a job with back-off (30 s doubling to 1 h, 6 attempts, then `dead`). Quiet hours defer email and
+SMS only; the in-app notification is always immediate because it is just a row.
+
+## D37. Idempotency keys and optimistic locking are opt-in
+
+`idempotency_key` on write tools makes a retried call safe: same key and arguments return the first result; the
+same key with different arguments is refused. `expected_version` on `update_event` stops two editors overwriting
+each other. Both are optional so simple clients keep working.
+
+## D38. Server-sent events over `fetch`, not `EventSource`
+
+`EventSource` cannot send an Authorization header, and putting a token in the URL leaks it into logs. The page
+streams `/api/stream` with `fetch` and a bearer header and reconnects with back-off. Each subscriber receives only
+what that user may see.
+
+## D39. Soft delete, then purge after 30 days
+
+Deleting an account suspends it at once and revokes sessions, but keeps rows for 30 days so a mistake can be
+undone. A job then anonymizes what is left and keeps a "Deleted user" row so counts and foreign keys stay valid.
+Admins cannot delete themselves, and organizers with upcoming events must cancel them first.
+
+## D40. Agent loop limits, and the result-size lesson
+
+The chat loop has hard limits: 30 s per model call, 20 s per tool, 90 s per turn, 4 calls per step, and a call
+repeated twice is stopped. Results sent back to the model are capped at 200,000 characters by slicing arrays, not
+strings. An earlier cap of 8,000 and then 40,000 broke the browser "cancel in My events" flow; the root cause was
+never found, so the cap was raised and the host is rebuilt before browser tests (a stale build was a second cause).
+
+## D41. Load test with autocannon, in the same script as the race
+
+`npm run test:load` first proves the invariant (exactly 10 of 200 racers get a seat, seats never go below zero, the
+waitlist and promotion are exact) over real HTTP, then measures read throughput. One pinned dev dependency, no global
+tool. It runs on one local machine with SQLite; it says nothing about production hardware.
+
+## D42. A live check separate from the suites
+
+The test suites start their own servers and stop them. `npm run test:live` drives an already running stack
+(`npm run demo`) through the real pages as student, organizer and admin and checks both `ui://` views render. Its
+"no start error" check reads visible text only, because the page source also contains the boot-guard message.
