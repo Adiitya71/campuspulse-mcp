@@ -4,7 +4,7 @@
 # Health: GET /healthz     MCP endpoint: POST /mcp (Authorization: Bearer <api key>)
 
 # ---- build stage: install everything, bundle the ui:// views ----
-FROM node:22-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -15,7 +15,7 @@ COPY server ./server
 RUN npx tsx scripts/build-ui.ts && npm prune --omit=dev
 
 # ---- runtime stage: production deps + server source + built views ----
-FROM node:22-bookworm-slim
+FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
     HTTP_HOST=0.0.0.0 \
     HTTP_PORT=3001 \

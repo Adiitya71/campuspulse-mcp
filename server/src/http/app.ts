@@ -45,7 +45,7 @@ export function createHttpApp(deps: AppDeps): Express {
   );
   // Liveness probe for Docker/Render/Fly. Placed before the Host check on purpose: platform probes and the
   // image HEALTHCHECK call it via 127.0.0.1 or an internal hostname, and it returns no data worth rebinding for.
-  app.get('/healthz', (_req, res) => {
+  app.get(['/healthz', '/health'], (_req, res) => {
     try {
       deps.repos.db.prepare('SELECT 1').get();
       res.json({ status: 'ok', server: SERVER_INFO });
@@ -79,7 +79,7 @@ export function createHttpApp(deps: AppDeps): Express {
         status: String(res.statusCode),
       });
       metrics.observe('http_request_duration_seconds', 'HTTP request latency', secs, { route });
-      if (!/^\/(healthz|readyz|metrics)/.test(req.path))
+      if (!/^\/(healthz|health|readyz|metrics)/.test(req.path))
         logger.info('http', {
           requestId: res.locals.requestId,
           method: req.method,

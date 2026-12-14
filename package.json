@@ -7,6 +7,7 @@
     "mail:down": "docker compose stop mailpit",
     "dev:all": "tsx scripts/dev-all.ts",
     "demo": "tsx scripts/dev-all.ts --demo",
+    "test:live": "tsx scripts/live-check.ts",
     "dev": "tsx watch server/src/index.http.ts",
     "build": "npm run build:ui && npm run build:host && npm run typecheck",
     "build:ui": "tsx scripts/build-ui.ts",
@@ -90,6 +91,6 @@
   },
   "private": true,
   "engines": {
-    "node": ">=22"
+    "node": ">=24.7"
   }
 }

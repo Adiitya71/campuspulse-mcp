@@ -2,7 +2,7 @@
 
 **A weather-aware campus event manager, built as an MCP App.**
 
-![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522-339933?logo=nodedotjs&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A524.7-339933?logo=nodedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-server%20%2B%20apps-6E56CF)
 ![Tests](https://img.shields.io/badge/tests-256%20passing-success)
@@ -114,7 +114,7 @@ in the rubric is evidenced: [docs/RUBRIC_MAP.md](docs/RUBRIC_MAP.md).
 
 ## Quickstart
 
-You need **Node.js 22 or newer**. Everything installs locally; nothing is installed globally.
+You need **Node.js 24.7 or newer** (password hashing uses the built-in `crypto.argon2`). Everything installs locally; nothing is installed globally.
 
 ```bash
 npm install            # local dependencies only

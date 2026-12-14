@@ -35,7 +35,7 @@ docker exec campuspulse rm /app/data/.keys.local.json
 On later starts the existing database is kept, because seeding runs only when the DB file is missing.
 
 **Image facts:**
-- Two stages on `node:22-bookworm-slim`.
+- Two stages on `node:24-bookworm-slim`.
 - The runtime stage has production dependencies only, plus the built `ui/dist`.
 - Runs as the non-root `node` user.
 - Has a `HEALTHCHECK` on `/healthz`.
