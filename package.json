@@ -33,6 +33,7 @@
     "test:lighthouse": "tsx scripts/lighthouse.ts",
     "screenshots": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/screenshots.ts",
     "test:load": "tsx scripts/load-test.ts",
+    "weather:shots": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/weather-shots.ts",
     "test:portal": "PLAYWRIGHT_BROWSERS_PATH=0 tsx scripts/e2e-portal.ts"
   },
   "author": "",

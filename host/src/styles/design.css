@@ -343,22 +343,6 @@ input[type='radio'] {
 .event-card:hover {
   transform: translateY(-3px);
 }
-.event-card::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--edge, var(--line));
-}
-.event-card[data-weather='clear'] {
-  --edge: var(--w-clear);
-}
-.event-card[data-weather='cloud'] {
-  --edge: var(--w-cloud);
-}
-.event-card[data-weather='rain'] {
-  --edge: var(--w-rain);
-}
 .event-card[data-category='tech'] .badge.accent {
   box-shadow: inset 0 0 0 1px var(--cat-tech);
 }

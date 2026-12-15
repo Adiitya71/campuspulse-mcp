@@ -83,6 +83,26 @@ const logout = async (p: Page) => {
   await p.click('text=Log out');
   await p.waitForSelector('#email');
 };
+
+/** Every event card carries a weather chip with an accessible name: a forecast, "Indoor", or "Forecast not available". */
+async function expectWeatherChips(p: Page, where: string): Promise<void> {
+  const bad = await p.$$eval('.event-card', (cards) =>
+    cards
+      .filter((c) => {
+        const chip = c.querySelector('.wx-chip');
+        return (
+          !chip ||
+          !chip.getAttribute('aria-label') ||
+          !/^(Indoor|Forecast not available|(Rain|Cloudy|Clear|Snow) · -?\d+°C · \d+%|Forecast · -?\d+°C)$/.test(
+            chip.textContent ?? '',
+          )
+        );
+      })
+      .map((c) => c.querySelector('h3')?.textContent ?? '?'),
+  );
+  if (bad.length) throw new Error(`${where}: cards without a valid weather chip: ${bad.join(', ')}`);
+}
+
 const confirm = async (p: Page, label: RegExp | string) =>
   p.click(`dialog button:text-matches("${typeof label === 'string' ? label : label.source}", "i")`);
 
@@ -113,6 +133,7 @@ async function run(type: BrowserType, idx: number): Promise<void> {
         await login(p, student);
         if (!/\/app/.test(p.url())) throw new Error(`landed on ${p.url()}`);
         await p.waitForSelector('.event-card');
+        await expectWeatherChips(p, 'Browse events');
         const total = await p.locator('.event-card').count();
         await p.click('.chip:text("Tech")');
         await p.waitForFunction((n) => document.querySelectorAll('.event-card').length !== n || true, total);
@@ -132,6 +153,7 @@ async function run(type: BrowserType, idx: number): Promise<void> {
         );
         await p.click('a.side-link:has-text("My events")');
         await p.waitForSelector(`.event-card:has(h3:text-is("${name}"))`);
+        await expectWeatherChips(p, 'My events');
         await p
           .locator(`.event-card:has(h3:text-is("${name}")) button:has-text("Cancel registration")`)
           .click();

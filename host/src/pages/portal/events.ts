@@ -3,6 +3,7 @@
  * Cancel buttons), My events (upcoming and past with Cancel), and Tickets. They use the same server code as
  * the register_for_event and cancel_registration tools, through /api/events and /api/me/registrations.
  */
+import { weatherChip, type ChipWeather } from '../../../../server/src/lib/weatherChip.js';
 import { onLive } from '../live.js';
 import { showTicket } from './tickets.js';
 import {
@@ -28,7 +29,6 @@ import {
   skeleton,
   toast,
   tz,
-  type Child,
 } from '../kit.js';
 
 export interface EventCard {
@@ -48,9 +48,8 @@ export interface EventCard {
   registered_by_me: boolean;
   waitlist_size?: number;
   my_waitlist_position?: number | null;
-  weather?: { available: boolean; rain_probability?: number | null; summary?: string; reason?: string };
+  weather?: ChipWeather;
 }
-type Weather = EventCard['weather'];
 
 const seatsText = (e: Pick<EventCard, 'seats_left' | 'capacity' | 'waitlist_size'>) =>
   e.seats_left === 0
@@ -96,20 +95,16 @@ function hookLive(): void {
   });
 }
 
-/** clear / cloud / rain, from the rain chance: drives the card's colored edge and the weather chip. */
-function conditionOf(w: Weather): 'clear' | 'cloud' | 'rain' {
-  const rain = w?.available ? (w.rain_probability ?? 0) : 0;
-  return rain >= 60 ? 'rain' : rain >= 30 ? 'cloud' : 'clear';
-}
-
-function weatherBadge(w: Weather): Child {
-  if (!w) return null;
-  if (!w.available) return badge('Forecast unavailable', 'neutral');
-  const rain = w.rain_probability ?? 0;
-  const b = el('span', 'weather-chip', icon(rain >= 60 ? 'cloud-rain' : 'cloud-rain', 12), `${rain}% rain`);
-  b.dataset.weather = conditionOf(w);
-  b.title = w.summary ?? '';
-  return b;
+/** The weather chip every card carries: forecast, "Indoor", or "Forecast not available" (see weatherChip.ts). */
+function weatherBadge(e: Pick<EventCard, 'outdoor' | 'weather'>): HTMLElement {
+  const c = weatherChip(e);
+  const chip = el('span', 'wx-chip', icon(c.icon, 12), c.text);
+  chip.dataset.kind = c.kind;
+  if (c.condition) chip.dataset.weather = c.condition;
+  chip.title = c.label;
+  chip.setAttribute('role', 'img');
+  chip.setAttribute('aria-label', c.label);
+  return chip;
 }
 
 /** Thin bar showing how full the event is (purely visual; the text next to it carries the numbers). */
@@ -201,7 +196,7 @@ export function eventCardEl(
       'div',
       'event-top',
       badge(e.category, 'accent'),
-      weatherBadge(e.weather),
+      weatherBadge(e),
       e.outdoor ? badge('Outdoor', 'neutral') : null,
     ),
     el('h3', '', e.title),
@@ -225,7 +220,9 @@ export function eventCardEl(
     actions,
   );
   card.setAttribute('aria-label', e.title);
-  if (e.weather?.available) card.dataset.weather = conditionOf(e.weather);
+  card.classList.add('wx-edge');
+  const chip = weatherChip(e);
+  if (chip.condition) card.dataset.weather = chip.condition;
   card.dataset.category = e.category;
   card.dataset.eventId = String(e.id);
   card.dataset.capacity = String(e.capacity);

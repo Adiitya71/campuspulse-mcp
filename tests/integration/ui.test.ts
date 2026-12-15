@@ -175,6 +175,59 @@ describe('views rendered in jsdom through a real AppBridge', () => {
     expect(view.errors).toEqual([]);
   });
 
+  it('events board: every card has a weather chip (forecast, Indoor, or Forecast not available)', async () => {
+    const searchAll = async (weather: 'ok' | 'down') => {
+      const env = makeEnv({ weather });
+      const c = await open(env, 'student');
+      const view = await mountView('events', c);
+      mounted.push(view);
+      const r = (await c.callTool({
+        name: 'search_events',
+        arguments: { page_size: 50 },
+      })) as CallToolResult;
+      const events = (r.structuredContent as { events: Array<{ id: number; outdoor: boolean }> }).events;
+      await view.sendToolResult(r);
+      await view.waitFor(() => view.doc.querySelectorAll('article.card').length === events.length);
+      return { view, events };
+    };
+    const chipOf = (v: MountedView, id: number) =>
+      v.doc.querySelector(`article[data-event-id="${id}"] .wx-chip`) as HTMLElement;
+
+    const ok = await searchAll('ok');
+    expect(ok.events.some((e) => e.outdoor) && ok.events.some((e) => !e.outdoor)).toBe(true);
+    for (const e of ok.events) {
+      const chip = chipOf(ok.view, e.id);
+      expect(chip, `event ${e.id}`).not.toBeNull();
+      expect(chip.getAttribute('aria-label')).toBeTruthy();
+      expect(chip.title).toBe(chip.getAttribute('aria-label'));
+      const card = ok.view.doc.querySelector(`article[data-event-id="${e.id}"]`)!;
+      if (!e.outdoor) {
+        expect(chip.textContent).toBe('Indoor');
+        expect(chip.dataset.kind).toBe('indoor');
+        expect(card.hasAttribute('data-weather')).toBe(false);
+      } else if (chip.dataset.kind === 'forecast') {
+        expect(chip.textContent).toMatch(/^(Rain|Cloudy|Clear|Snow) · -?\d+°C · \d+%$/);
+        expect(card.getAttribute('data-weather')).toBe(chip.dataset.weather);
+        expect(chip.getAttribute('aria-label')).toMatch(/\d+ percent chance of rain/);
+      } else {
+        expect(chip.textContent).toBe('Forecast not available'); // beyond the 16-day horizon
+      }
+    }
+    expect(ok.events.some((e) => chipOf(ok.view, e.id).dataset.kind === 'forecast')).toBe(true);
+    expect(ok.view.errors).toEqual([]);
+
+    // Weather API down: outdoor cards say so, indoor cards are unaffected, nothing throws.
+    const down = await searchAll('down');
+    for (const e of down.events) {
+      const chip = chipOf(down.view, e.id);
+      expect(chip.textContent).toBe(e.outdoor ? 'Forecast not available' : 'Indoor');
+      expect(
+        down.view.doc.querySelector(`article[data-event-id="${e.id}"]`)!.hasAttribute('data-weather'),
+      ).toBe(false);
+    }
+    expect(down.view.errors).toEqual([]);
+  });
+
   it('events board shows the error state for an error result', async () => {
     const env = makeEnv();
     const c = await open(env, 'student');

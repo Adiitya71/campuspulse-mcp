@@ -10,6 +10,7 @@ import '../shared/kit.css';
 import './styles.css';
 import { startView, toolError, type CallToolResult } from '../shared/app.js';
 import { clear, h, localParts, s } from '../shared/dom.js';
+import { weatherChip } from '../../../server/src/lib/weatherChip.js';
 import { catColor, cssVar, emptyState, errorState, ico, meter, seatColor, toast } from '../shared/kit.js';
 
 interface Weather {
@@ -86,15 +87,21 @@ const app = startView('events', {
 // ---------------- shared bits ----------------
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: TZ, ...o }).format(new Date(iso));
-function weatherBadge(w?: Weather): HTMLElement | null {
-  if (!w) return null;
-  if (!w.available) return h('span', { class: 'badge', title: w.reason ?? '', text: 'Forecast n/a' });
-  const rain = w.rain_probability ?? 0;
+/** The weather chip every card carries: forecast, "Indoor", or "Forecast not available" (see weatherChip.ts). */
+function weatherBadge(e: Pick<Ev, 'outdoor' | 'weather'>): HTMLElement {
+  const c = weatherChip(e);
   return h(
     'span',
-    { class: `badge ${rain >= 60 ? 'b-bad' : rain >= 30 ? 'b-warn' : 'b-info'}`, title: w.summary ?? '' },
-    ico(rain >= 30 ? 'drop' : 'sun', 12),
-    `${rain}% rain`,
+    {
+      class: 'wx-chip',
+      'data-kind': c.kind,
+      'data-weather': c.condition ?? undefined,
+      title: c.label,
+      role: 'img',
+      'aria-label': c.label,
+    },
+    ico(c.icon, 12),
+    c.text,
   );
 }
 function catChip(c: string): HTMLElement {
@@ -414,7 +421,12 @@ function mine(events: Ev[]): void {
 }
 
 function card(e: Ev): HTMLElement {
-  const el = h('article', { class: 'card lift ev', 'data-event-id': e.id, 'aria-label': e.title });
+  const el = h('article', {
+    class: 'card lift ev wx-edge',
+    'data-event-id': e.id,
+    'data-weather': weatherChip(e).condition ?? undefined,
+    'aria-label': e.title,
+  });
   const redraw = () => {
     const hadFocus = el.contains(document.activeElement);
     const next = card(e);
@@ -437,7 +449,7 @@ function card(e: Ev): HTMLElement {
         h('b', { text: fmt(e.starts_at, { day: 'numeric' }) }),
         h('span', { text: fmt(e.starts_at, { weekday: 'short' }) }),
       ),
-      h('div', { class: 'row tags' }, catChip(e.category), e.outdoor ? weatherBadge(e.weather) : null),
+      h('div', { class: 'row tags' }, catChip(e.category), weatherBadge(e)),
     ),
     h('h2', { text: e.title }),
     h(

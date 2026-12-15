@@ -13,13 +13,26 @@ const PATHS = {
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   lock: 'M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z',
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
+  // weather chip (Lucide: cloud, cloud-rain, cloud-off, house as the "roof" for indoor venues; snowflake simplified)
+  cloud: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9',
+  'cloud-rain': [
+    'M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242',
+    'M16 14v6',
+    'M8 14v6',
+    'M12 16v6',
+  ],
+  snowflake: 'M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5',
+  roof: [
+    'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8',
+    'M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  ],
 } as const;
 export type IconKey = keyof typeof PATHS;
 export function ico(name: IconKey, size = 16): SVGElement {
   return s(
     'svg',
     { class: 'ic', width: size, height: size, viewBox: '0 0 24 24', 'aria-hidden': 'true' },
-    s('path', { d: PATHS[name] }),
+    ...[PATHS[name]].flat().map((d) => s('path', { d })),
   );
 }
 
