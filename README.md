@@ -2,10 +2,12 @@
 
 **A weather-aware campus event manager, built as an MCP App.**
 
+CampusPulse lets students, organizers and admins find, create and register for campus events through any MCP host (Claude Desktop, VS Code, or the bundled web host with a protocol inspector). An MCP server exposes 13 role-checked tools backed by SQLite and the Open-Meteo forecast. Three sandboxed `ui://` views render the results, and every event card carries a weather chip (forecast, "Indoor", or "Forecast not available"). A web portal and admin console sit alongside the chat.
+
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A524.7-339933?logo=nodedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-server%20%2B%20apps-6E56CF)
-![Tests](https://img.shields.io/badge/tests-256%20passing-success)
+![Tests](https://img.shields.io/badge/tests-263%20passing-success)
 ![Lighthouse](https://img.shields.io/badge/Lighthouse-100-brightgreen?logo=lighthouse&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
@@ -118,6 +120,8 @@ You need **Node.js 24.7 or newer** (password hashing uses the built-in `crypto.a
 
 ```bash
 npm install            # local dependencies only
+npm run demo -- --fresh   # seeds fresh demo data, builds, starts everything, prints the demo logins
+# (or the step-by-step setup below)
 cp .env.example .env   # optional: defaults work out of the box (mock LLM, Navi Mumbai campus)
 npm run seed           # creates data/campuspulse.db and writes demo API keys to .keys.local.json (gitignored)
 npm run build          # bundles the 3 ui:// views and the host, then type-checks
@@ -147,7 +151,7 @@ Run things individually:
 | MCP server over Streamable HTTP | `npm run start:http` | `POST http://127.0.0.1:3001/mcp` with `Authorization: Bearer <key>`. `GET /healthz` is public. |
 | Host against the HTTP server | `MCP_TRANSPORT=http npm run start:host` | Start `npm run start:http` first. |
 | MCP Inspector | `npm run inspect -- organizer` | Also accepts `student` or `admin`. Downloads the Inspector with `npx` the first time. |
-| All automated tests | `npm test` | Unit, integration, security and UI-in-jsdom (256 tests: 78 unit, 134 integration, 44 security). |
+| All automated tests | `npm test` | Unit, integration, security and UI-in-jsdom (263 passing, 1 skipped, across 18 files). |
 | End-to-end smoke | `npm run smoke` | Runs the real servers over stdio and HTTP, plus the host with the mock LLM. |
 | Browser e2e | `npm run test:e2e` | Uses headless Chromium. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell` |
 | Host UI check | `npm run test:ui` | Chromium **and WebKit**, against the MCP server over HTTP (49 checks, including axe accessibility inside the sandboxed views and a CSP-issues check): tokens and fonts, ⌘K palette, role switch changes the tools, composer keys, **keyboard-only registration**, views render (never "could not render"), full screen, inspector tabs, theme persistence, all 23 users, phone layout, and the error states (MCP down, blocked script, sandbox headers). Fails on any navigation, console error or failed request. One-time setup: `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium-headless-shell webkit` |
@@ -176,6 +180,22 @@ makes real MCP calls: it only replaces the model's decision about which tool to 
 
 The web host's user switcher lists all 23 seeded users, grouped by role. Each user gets their own MCP
 connection with their own API key on the host server; keys are never sent to the browser.
+
+Passwords are random and generated per machine: `npm run demo -- --fresh` prints the logins, and they are also in `.keys.local.json` (gitignored). Open http://127.0.0.1:5173/login. The admin sets up two-factor on first login. No real credentials are stored in this repository.
+
+## Tools (13)
+
+| Role | Tools |
+|---|---|
+| student (7) | `search_events`, `get_event_details`, `register_for_event`, `cancel_registration`, `my_registrations`, `join_waitlist`, `leave_waitlist` |
+| organizer and admin (adds 6) | `create_event`, `update_event`, `cancel_event`, `suggest_best_slot`, `event_analytics`, `check_in` |
+
+## Known limitations
+
+- No OAuth on `/mcp` yet: the MCP endpoint uses API keys (Bearer), not OAuth.
+- Live updates are single-process: the event bus is in memory, so running several server processes would not share notifications.
+- Docker and real SMTP/SMS delivery are untested here: the image is built in CI only, and email/SMS use capture providers in tests.
+- Weather needs internet access to Open-Meteo; without it cards show "Forecast not available". Forecasts cover 16 days.
 
 ## Repository layout
 
